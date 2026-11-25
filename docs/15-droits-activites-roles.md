@@ -162,9 +162,18 @@ Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assigna
 
 ## 9. Étapes de mise en œuvre
 
-1. Rôles (ensembles d'entitlements) et activités dans `identity-manager`, à partir des entitlements déjà relevés ; `product-manager` ne change pas. **Rôles : fait** (`/roles`, `identity-manager`). Le périmètre du rôle est **déclaré** à la création, non déduit ; les entitlements sont des références libres `(système, nom)`, sans lecture des entitlements relevés (le contrat de `arc.sync.entitlement` ne porte pas de niveau) ; seuls les `ARC_ADMIN` écrivent. Les activités restent à faire.
-2. Assignations dans `identity-manager`, rattachées aux contrats de l'identité (calcul des droits effectifs sur la frise des dates des contrats), ordre `ASSIGNMENT`, ajout et retrait de membre dans les agents.
-3. Console : fiche identité avec onglet **Droits** (activités, assignations effectives, dates, annulation) ; gestion des activités.
+1. Rôles (ensembles d'entitlements) et activités dans `identity-manager`, à partir des entitlements déjà relevés ; `product-manager` ne change pas. **Fait** (`/roles`, `/activities`). Le périmètre du rôle est **déclaré** à la création, non déduit ; les entitlements sont des références libres `(système, nom)`, sans lecture des entitlements relevés (le contrat de `arc.sync.entitlement` ne porte pas de niveau) ; seuls les `ARC_ADMIN` écrivent.
+2. Assignations dans `identity-manager`, rattachées aux contrats de l'identité (calcul des droits effectifs sur la frise des dates des contrats), ordre `ASSIGNMENT`, ajout et retrait de membre dans les agents. **Fait** : assignations `ACTIVITY` et `DIRECT` (motif obligatoire), comptage de références par `(identité, rôle, type de compte)`, contrats successifs, contigus et en biseau, `GET /identities/{id}/rights`, périmètres autorisés par la configuration `arc.rights.scopes`.
+3. Console : fiche identité avec carte **Droits** (assignations, dates, retrait, droits effectifs en attente / actifs / échus, création depuis une activité ou un rôle direct) ; onglets **Rôles** et **Activités**, écriture réservée aux `ARC_ADMIN`. **Fait.**
 4. Produit « ARC » et ses trois rôles ; vérification de la connexion avec un compte provisionné.
 5. Assignations applicatives dans `product-manager`.
 6. Délégation fine par manager, puis validation multiniveau. **Responsable de produits (`ARC_OWNER`) : fait** (§5.1) ; périmètre d'identités à trancher (§5.2).
+
+## 10. Limites connues de la première version
+
+- L'évolution d'un rôle (ajout ou retrait d'entitlements) n'est pas propagée aux droits déjà produits.
+- Un ordre `REMOVE` utilise les entitlements courants du rôle, pas ceux du moment de l'ajout.
+- L'ordre entre création de compte et ajout au groupe repose sur l'ordre de soumission (même clé de partition), sans accusé de réception.
+- Les appartenances `DISCOVERED` (relevées dans l'annuaire) ne sont pas encore rapprochées des assignations.
+- Le périmètre d'identités du `ARC_OWNER` reste ouvert (§5.2).
+- La politique de périmètre ne vérifie que la correspondance niveau / type de compte : un rôle `TIER0` reste assignable par un `ARC_PUBLISHER` ou un `ARC_ADMIN`.
