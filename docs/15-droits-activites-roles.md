@@ -40,15 +40,21 @@ Les « profils » actuels de `product-manager` ne changent pas : ce sont des ent
 ## 3. Côté identités (`identity-manager`)
 
 1. Un **rôle** est défini dans `identity-manager` : un nom, une liste d'entitlements choisis parmi ceux relevés sur `arc.sync.entitlement` (tous produits confondus), un périmètre déduit. Une **activité** est une liste de lignes `(rôle, type de compte)`.
-2. Assigner une activité à une identité produit des **assignations effectives**, une par couple `(rôle, type de compte)`. Chacune génère un ordre d'ajout aux groupes du rôle sur le compte de l'identité du type demandé.
+2. Assigner une activité à un contrat d'une identité produit des **assignations effectives**, une par couple `(rôle, type de compte)`. Chacune génère un ordre d'ajout aux groupes du rôle sur le compte de l'identité du type demandé.
 3. **Cohérence avec le périmètre** : le périmètre du rôle (le plus élevé de ses entitlements) restreint les types de compte possibles (par exemple TIER0 ⇒ compte `admin` uniquement). La table est portée par la configuration, comme les types de compte. Une ligne d'activité incohérente est refusée à la saisie.
 4. **Dédoublonnage par comptage de références** : si deux activités contiennent le même rôle sur le même type de compte, un seul ordre d'ajout est émis (passage de 0 à 1) et le retrait n'est émis que lorsque plus aucune source ne le porte (passage de 1 à 0). Retirer une activité ne doit jamais révoquer un droit encore justifié par une autre.
-5. **Sources d'une assignation** : `ACTIVITY` (via une activité), `DIRECT` (exception, à justifier) et `DISCOVERED` (appartenance relevée dans l'annuaire sans passer par ARC, comme pour les comptes découverts).
+5. **Sources d'une assignation** : `ACTIVITY` (via une activité d'un contrat), `DIRECT` (exception, à justifier) et `DISCOVERED` (appartenance relevée dans l'annuaire sans passer par ARC, comme pour les comptes découverts). La source `ACTIVITY` référence le contrat porteur (point 8).
 6. **Dates** : les assignations portent `startDate` et `endDate`, avec la même sémantique que les comptes (document 14 §3) : création à la date de début, retrait le lendemain de la date de fin, `cancel-pending` tant que l'ordre n'est pas exécuté.
 7. **Compte absent : il est créé.** Une assignation validée est un droit acquis : si elle exige un type de compte que l'identité n'a pas (par exemple `admin`), le compte est **provisionné automatiquement** par un ordre `IDENTITY` de création, émis avant l'ordre d'appartenance (même date d'exécution, ordre garanti par la clé de partition de l'identité). Une activité qui contient un rôle d'administration donne donc à l'identité son compte `admin` sans geste supplémentaire.
    - Le compte créé porte la source `ACTIVITY` (ou `DIRECT`) et le même comptage de références que l'assignation : il est **désactivé puis supprimé** quand plus aucune assignation ne l'exige, jamais avant (le retrait suit la règle de la fin de date, document 14 §3).
    - La validation (sensibilité du rôle) porte sur l'assignation ; elle couvre implicitement la création du compte, qui n'a pas de validation propre.
    - Le type de compte doit exister dans la configuration ; sinon la ligne d'activité est refusée à la saisie, pas à l'exécution.
+8. **Les droits suivent les contrats.** Les activités (et les rôles directs) sont portées par un **contrat** de l'identité, pas par l'identité seule : leurs dates sont bornées par celles du contrat (`startDate` du contrat, retrait le lendemain de sa `endDate`). Une identité peut avoir plusieurs contrats, et ses droits à une date donnée sont **l'union des droits des contrats actifs à cette date** :
+   - **Contrats successifs** (l'un se termine, l'autre commence plus tard) : à la fin du premier, ses activités et rôles tombent et les droits qu'ils justifiaient sont retirés (ordres `REMOVE`) ; au début du second, ses propres activités et rôles produisent leurs ordres `ADD`. Entre les deux, l'identité n'a que les droits sans contrat (exceptions `DIRECT`, découverts).
+   - **Contrats en biseau** (chevauchement) : pendant le chevauchement, les droits des deux contrats sont **cumulés**. Un droit présent dans les deux contrats n'est ni dupliqué ni retiré à la fin du premier : le comptage de références (point 4) compte une source par contrat, et le retrait n'est émis que lorsque le dernier contrat qui le porte s'achève.
+   - **Contrats contigus** (le second commence le lendemain de la fin du premier) : un droit commun aux deux n'est pas retiré puis recréé ; le calcul se fait sur la frise des dates, pas contrat par contrat, et n'émet que la différence entre deux dates consécutives.
+   - Le compte provisionné pour un droit (point 7) suit la même règle : il n'est désactivé que lorsque plus aucun contrat actif n'exige son type.
+   - Modifier les dates d'un contrat (prolongation, raccourcissement, annulation) recalcule la frise de l'identité et annule ou replanifie les ordres en attente (`cancel-pending`) ; seule la différence est émise.
 
 ## 4. Côté produits (`product-manager`)
 
@@ -114,7 +120,8 @@ Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assigna
 
 | # | Question | Position proposée |
 |---|---|---|
-| 1 | Une activité peut-elle être attribuée automatiquement selon le contrat ou le département (document 01 §4) ? | Plus tard ; d'abord attribution manuelle. |
+| 1 | Une activité peut-elle être attribuée automatiquement selon le contrat ou le département (document 01 §4) ? | Plus tard ; d'abord attribution manuelle, mais **sur un contrat** (§3.8). |
+| 1 bis | Que devient un droit commun à deux contrats successifs ou en biseau ? | Jamais retiré tant qu'un contrat actif le porte (union des droits, comptage de références par contrat, §3.8). |
 | 2 | Une identité peut-elle recevoir un rôle hors activité (`DIRECT`) ? | Oui, exceptionnel, avec motif obligatoire. |
 | 3 | Le compte de connexion à la console est-il un compte créé par ARC ? | Oui ; le type de compte exigé suit le niveau d'ARC (§5) et jamais un rôle TIER0 sur un compte `standard`. |
 | 4 | Un type de compte manquant est-il créé automatiquement ? | Oui : une assignation validée provisionne le compte requis (§3.7), retiré avec la dernière assignation qui l'exige. |
@@ -124,8 +131,8 @@ Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assigna
 
 ## 9. Étapes de mise en œuvre
 
-1. Rôles (ensembles d'entitlements) et activités dans `identity-manager`, à partir des entitlements déjà relevés ; `product-manager` ne change pas.
-2. Assignations dans `identity-manager`, ordre `ASSIGNMENT`, ajout et retrait de membre dans les agents.
+1. Rôles (ensembles d'entitlements) et activités dans `identity-manager`, à partir des entitlements déjà relevés ; `product-manager` ne change pas. **Rôles : fait** (`/roles`, `identity-manager`). Le périmètre du rôle est **déclaré** à la création, non déduit ; les entitlements sont des références libres `(système, nom)`, sans lecture des entitlements relevés (le contrat de `arc.sync.entitlement` ne porte pas de niveau) ; seuls les `ARC_ADMIN` écrivent. Les activités restent à faire.
+2. Assignations dans `identity-manager`, rattachées aux contrats de l'identité (calcul des droits effectifs sur la frise des dates des contrats), ordre `ASSIGNMENT`, ajout et retrait de membre dans les agents.
 3. Console : fiche identité avec onglet **Droits** (activités, assignations effectives, dates, annulation) ; gestion des activités.
 4. Produit « ARC » et ses trois rôles ; vérification de la connexion avec un compte provisionné.
 5. Assignations applicatives dans `product-manager`.
