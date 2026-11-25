@@ -89,7 +89,38 @@ Proposition : **ARC utilise son propre modèle**. Le produit « ARC » de `produ
   2. **Délégation à un agent dédié TIER0** : ARC (publisher, managers, console) reste TIER1 ; seul l'**agent déporté** qui exécute réellement les ordres sur l'annuaire TIER0 est TIER0, dans une zone dédiée (annuaire, réseau et compte de service propres). Les ordres TIER0 transitent par un topic et un groupe de consommateurs séparés, que seul cet agent lit. L'agent applique ses propres contrôles (allow-list de groupes et d'OU, vérification de la signature de l'ordre) et reste donc le dernier juge, même si ARC est compromis.
   - Dans les deux cas, la règle de la section 3 s'applique : un rôle TIER0 ne se délivre que sur un compte `admin`, et jamais un compte `standard` administrateur d'ARC. Le niveau minimal du compte exigé pour se connecter à ARC avec le rôle `admin` suit le niveau retenu pour ARC.
 - **Amorçage et reprise** : le groupe `arc-admins` d'amorçage reste géré à la main dans l'annuaire (compte de secours), faute de quoi la perte du droit d'administration ne serait pas rattrapable depuis ARC.
-- **Granularité fine** (par exemple « gestionnaire du seul produit X ») : elle ne passe pas par des groupes globaux. Dans un second temps, chaque manager porte sa propre délégation (propriétaires et gestionnaires d'un produit ; périmètre d'identités pour `identity-manager`). Les API restent seules juges des droits, la console ne fait qu'afficher ou masquer.
+- **Granularité fine** : elle ne passe pas par les trois groupes globaux. Les API restent seules juges des droits, la console ne fait qu'afficher ou masquer.
+
+### 5.1 Persona `ARC_OWNER` : responsable de produits (fait)
+
+Un **responsable** voit et manipule **uniquement les produits dont il répond**. Le périmètre voyage dans le jeton, sans seconde source de vérité :
+
+- **Groupes** : un groupe d'annuaire par produit, `arc-owner-<produit>` (le suffixe est le nom exact du produit ; le préfixe est configurable, `ARC_AUTH_ROLE_OWNER_GROUP_PREFIX`). Être membre d'au moins un de ces groupes donne le rôle `ARC_OWNER`.
+- **Jetons** : `arc-auth` ajoute le claim `roles` (`ARC_OWNER`) et le claim `products` (liste des produits). Le claim n'apparaît que s'il n'est pas vide.
+- **`product-manager`** applique le périmètre :
+
+| Action | Responsable de `DressMe` |
+|---|---|
+| Lire / modifier un produit, ses profils, ses comptes applicatifs | Oui, sur `DressMe` seulement |
+| Produit hors périmètre en lecture | `404` (son existence n'est pas révélée) |
+| Produit visible mais non modifiable (cumul avec `ARC_READER`) | `403` |
+| Créer ou supprimer un produit, rejouer la corrélation globale | `403` (réservé à `ARC_PUBLISHER` / `ARC_ADMIN`) |
+| Créer un compte | Produit explicite obligatoire, dans son périmètre |
+| Comptes non corrélés | Invisibles |
+| `identity-manager` | Refusé (`403`) |
+
+- Cumul avec `ARC_READER` : lecture de tout, écriture limitée à ses produits.
+- **Console** : un responsable seul ne voit que les onglets Produits et Comptes applicatifs ; le produit d'un compte se choisit dans une liste fermée de ses produits.
+
+### 5.2 Périmètre d'identités (ouvert)
+
+La même notion de responsable est voulue sur un **périmètre d'identités** pour `identity-manager`, sans choix arrêté. Options :
+
+1. **Liste d'identités** portée par le jeton : simple, mais ingérable au-delà de quelques dizaines.
+2. **Critère** : département, type de contrat, unité organisationnelle ; un claim `perimeters` décrit le critère et `identity-manager` filtre. Plus léger, il demande que ces attributs soient fiables dans le référentiel.
+3. **Hiérarchie** : le responsable hérite des identités de son équipe (manager et subordonnés), au prix d'un référentiel hiérarchique.
+
+Le mécanisme (groupes d'annuaire `arc-perimeter-<critère>` lus par `arc-auth`, jugement dans l'API) serait identique à celui des produits. À trancher avant le codage.
 
 ## 6. Ordres et flux
 
@@ -136,4 +167,4 @@ Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assigna
 3. Console : fiche identité avec onglet **Droits** (activités, assignations effectives, dates, annulation) ; gestion des activités.
 4. Produit « ARC » et ses trois rôles ; vérification de la connexion avec un compte provisionné.
 5. Assignations applicatives dans `product-manager`.
-6. Délégation fine par manager, puis validation multiniveau.
+6. Délégation fine par manager, puis validation multiniveau. **Responsable de produits (`ARC_OWNER`) : fait** (§5.1) ; périmètre d'identités à trancher (§5.2).
