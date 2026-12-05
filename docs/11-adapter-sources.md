@@ -57,7 +57,7 @@ Un agent est conforme s'il respecte l'interface Kafka d'un des modèles suivants
 | **Identité** | `arc.sync.identity` | Qui peut agir : personne, compte, compte de service | Disponible |
 | **Droit** | `arc.sync.entitlement` | Ce qui donne accès : groupe, profil, rôle | Disponible |
 | **Affectation** | `arc.sync.assignment` | Lien identité ↔ droit, avec périmètre éventuel | Disponible |
-| **Référentiel** | `arc.ref.<domaine>` | Valeurs de référence d'un domaine : types de contrat, catégories d'achat, codes organisationnels | Proposition (section 5) |
+| **Référentiel** | `arc.ref.<domaine>` | Valeurs de référence d'un domaine : types de contrat, catégories d'achat, codes organisationnels | Format retenu, non implémenté (section 5) |
 
 Règles communes à tous les agents :
 
@@ -103,9 +103,9 @@ Deux sortes de faits sont à distinguer :
 - **Les faits sur des personnes ou des droits** restent dans les trois modèles existants. Une personne arrivée dans le SIRH est une identité (`arc.sync.identity`) ; son type de contrat ou son service sont des attributs de cette identité ; une fonction ou un périmètre qui donne accès est un droit et une affectation.
 - **Les valeurs de référence** (la liste des types de contrat, les catégories d'achat, les codes de service avec leur durée de validité) n'appartiennent à aucune personne : elles forment un **catalogue**. Elles ont leur propre famille de topics, `arc.ref.<domaine>`.
 
-### 5.1 Proposition : une enveloppe générique, des attributs par domaine
+### 5.1 Décision : une enveloppe générique, des attributs par domaine
 
-Le choix est entre un topic générique unique et un schéma propre à chaque domaine. La proposition est un **compromis** : une enveloppe commune à tous les domaines, un topic par domaine, et un jeu d'attributs que chaque domaine déclare.
+Le choix était entre un topic générique unique et un schéma propre à chaque domaine. La décision est un **compromis** : une enveloppe commune à tous les domaines, un topic par domaine, et un jeu d'attributs que chaque domaine déclare.
 
 ```json
 {
@@ -143,7 +143,7 @@ Pourquoi ce compromis :
 - **Spécifique par les attributs** : chaque domaine publie la liste de ses attributs (nom, type, obligatoire ou non) dans sa description de contrat. Le service qui consomme valide ce qu'il utilise et ignore le reste.
 - Un topic unique pour tous les domaines serait plus simple à créer, mais mélangerait des rythmes, des droits d'accès et des durées de rétention très différents. Un topic par domaine permet des droits Kafka précis (un service d'achats ne lit pas les référentiels RH).
 
-À valider avant implémentation : la liste des domaines initiaux, la rétention des topics (compactés par clé pour garder la dernière valeur de chaque code), et la gestion du multi-entreprises. Cette section décrit une **proposition** : aucun agent de référentiel n'est encore livré.
+Restent à fixer avant implémentation : la liste des domaines initiaux, la rétention des topics (compactés par clé pour garder la dernière valeur de chaque code), et la gestion du multi-entreprises. Le format est **retenu** mais **non implémenté** : aucun agent de référentiel n'est encore livré.
 
 ### 5.2 Ce que fait un service métier
 
