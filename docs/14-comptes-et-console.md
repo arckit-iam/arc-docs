@@ -58,6 +58,8 @@ Annuaire --> agent collecteur --> iam.raw.* --> arc-consolidator --> arc.sync.id
 Console / API --POST /accounts--> product-manager | identity-manager --ordre--> arc.orders (Kafka) | POST /orders (API) --> arc-publisher
 ```
 
+Les sources brutes (Active Directory, ISDS) passent par `arc-consolidator` ; un agent conforme comme `arc-agent-openldap` publie directement sur `arc.sync.*`. Les managers ne lisent que `arc.sync.*`, quelle que soit la voie.
+
 - **Découverte** (`ARC_DISCOVERY_ENABLED=true`) : chaque événement de `arc.sync.identity` est comparé aux motifs des types. L'identifiant utilisé est le champ `name` (identifiant technique : `uid` LDAP, `sAMAccountName`), à défaut `displayName` lorsque `name` est un DN. Un compte reconnu est enregistré avec la source `DISCOVERED` ; s'il correspond à un produit ou à une identité existants, il y est corrélé, sinon il reste **non corrélé**. `POST /accounts/correlate` rejoue la corrélation (par exemple après la création du produit).
 - **Création** : `POST /accounts` crée le compte et un ordre de provisioning à destination d'`arc-publisher` (source `API`).
 

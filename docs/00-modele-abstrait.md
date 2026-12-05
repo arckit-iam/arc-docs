@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Produit** | InstantAccessProvider |
-| **Composant concerné** | `arc-consolidator` |
+| **Composant concerné** | contrat `arc.sync.*` ; `arc-consolidator` pour les sources brutes |
 | **Objet** | Modèle d'identité abstrait, catalogue d'événements et règles de mapping par source |
 | **Format d'échange** | CloudEvents 1.0 sur Apache Kafka |
 
@@ -195,32 +195,37 @@ flowchart LR
         ISVD["ISVD / équipements"]
         LNX["Serveurs Linux"]
         APP["Applications"]
-        LDAP["OpenLDAP / Entra ID"]
+        LDAP["OpenLDAP / Apache DS"]
+        ENTRA["Entra ID"]
     end
 
     AD -- WEF --> WEC --> FB["Fluent Bit"]
     ISVD -- Syslog --> FB
     LNX -- "Syslog / auditd" --> FB
     APP -- "Webhook / REST / CDC" --> BR["Fluent Bit / bridge"]
-    LDAP -- "DirSync / Graph API" --> COL["Collecteur dédié"]
+    ENTRA -- "Graph API" --> COL["Collecteur dédié"]
+    LDAP -- "Persistent Search / Syncrepl" --> AGT["Agent conforme<br/>(arc-agent-openldap)"]
 
     FB --> RAWAD[["iam.raw.activedirectory"]]
     FB --> RAWSL[["iam.raw.syslog"]]
     BR --> RAWAPP[["iam.raw.{sourceId}"]]
-    COL --> RAWLDAP[["iam.raw.ldap"]]
+    COL --> RAWENTRA[["iam.raw.entra"]]
 
     RAWAD --> SP
     RAWSL --> SP
     RAWAPP --> SP
-    RAWLDAP --> SP
+    RAWENTRA --> SP
 
-    SP["Stream Processor<br/>(normalisation / enrichissement)"]
+    SP["Adaptateur de sources brutes<br/>(arc-consolidator : normalisation)"]
 
     SP --> TI[["arc.sync.identity"]]
     SP --> TE[["arc.sync.entitlement"]]
     SP --> TA[["arc.sync.assignment"]]
+    AGT --> TI
+    AGT --> TE
+    AGT --> TA
 
-    TI --> CONS["arc-consolidator (Java)<br/>→ PostgreSQL (état T0)"]
+    TI --> CONS["Référentiel d'état<br/>→ PostgreSQL (état T0)"]
     TE --> CONS
     TA --> CONS
     TI --> PUB["arc-publisher (Java)<br/>→ arc.provisioning.*"]
@@ -228,13 +233,21 @@ flowchart LR
     TA --> PUB
 ```
 
+### Deux chemins vers `arc.sync.*`
+
+`arc.sync.*` est le **contrat public** de la plateforme : tout ce qui est en aval (référentiel, `product-manager`, `identity-manager`, `arc-publisher`) ne lit que ces topics. Deux chemins y mènent :
+
+1. **Source brute** (Active Directory via WEF, ISDS via syslog, équipements) : le collecteur publie le format natif sur `iam.raw.{sourceId}` et `arc-consolidator` le traduit.
+2. **Agent conforme** : un agent qui sait produire le modèle commun (c'est le cas de `arc-agent-openldap`) publie directement sur `arc.sync.*`. C'est aussi la voie d'une spécificité client : elle écrit son agent et respecte le contrat, sans modifier la plateforme (voir [12-agent-openldap.md](12-agent-openldap.md), section 4.5, pour un exemple complet de contrat).
+
 ### Responsabilités
 
 | Composant | Responsabilités |
 |---|---|
 | **Fluent Bit** | Écoute des protocoles de collecte (winlog, syslog, http, tail) ; enrichissement technique minimal (tags source / zone / collecteur) ; publication fiable dans `iam.raw.{sourceId}` |
-| **Stream Processor** | Mapping métier vers le modèle IAM abstrait ; enrichissement (LDAP, CMDB, UO AD) ; publication des topics normalisés `arc.sync.*` |
-| **arc-consolidator** | Consommation de `arc.sync.*` ; consolidation de l'état de référence (T0) dans PostgreSQL |
+| **Adaptateur de sources brutes** (`arc-consolidator`) | Consomme `iam.raw.*` ; mapping métier vers le modèle IAM abstrait ; publication des topics normalisés `arc.sync.*`. Un enrichissement (LDAP, CMDB, UO AD) se branche en aval, sur `arc.sync.*` |
+| **Agent conforme** (ex. `arc-agent-openldap`) | Connaît son système, traduit lui-même ses changements dans le modèle commun et publie directement sur `arc.sync.*`, sans passer par un topic brut |
+| **Référentiel d'état** | Consommation de `arc.sync.*` ; consolidation de l'état de référence (T0) dans PostgreSQL |
 | **arc-publisher** | Consommation de `arc.sync.*` ; publication vers `arc.provisioning.*` |
 
 ### Justification d'un topic *raw* par source
@@ -578,7 +591,7 @@ Le champ `scope` est optionnel et permet de restreindre l'affectation à un pér
 
 ## 9. Payloads simplifiés
 
-Schémas recommandés pour les événements métier consommés par `arc-consolidator`. Le champ `operation` qualifie l'action ; `changes` détaille les modifications lors d'un `updated`.
+Schémas recommandés pour les événements métier du modèle commun (`arc.sync.*`), qu'ils soient produits par `arc-consolidator` ou par un agent conforme. Le champ `operation` qualifie l'action ; `changes` détaille les modifications lors d'un `updated`.
 
 ### 9.1 Identity
 

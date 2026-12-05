@@ -2,6 +2,7 @@
 
 > Ce document utilise la nomenclature du modele IAM defini dans `docs/00-modele-abstrait.md`.
 > La collecte est assuree par Fluent Bit sur les serveurs de collecte (WEC, collecteurs syslog, etc.).
+> Les topics publics du modele commun (`arc.sync.*`) peuvent aussi etre alimentes directement par un agent conforme (ex. `arc-agent-openldap`), sans topic raw : voir `docs/00-modele-abstrait.md`.
 
 ## 1. Topologie cible des topics Kafka
 
@@ -11,7 +12,6 @@
                      │                                          │
   Fluent Bit ──────► │  iam.raw.activedirectory (interne)      │
   Fluent Bit ──────► │  iam.raw.app-a           (interne)      │
-  Fluent Bit ──────► │  iam.raw.ldap            (interne)      │
                      │  └─ 1 topic raw par source, RF:3, 7j     │
                      │                                          │
   Stream        ┌──► │  iam.identity          (public)         │
@@ -41,7 +41,7 @@
 |---|---|
 | Visibilite | Interne (pipeline uniquement, ACL restreint) |
 | Format | JSON brut propre a chaque source |
-| Exemples | `iam.raw.activedirectory`, `iam.raw.app-a`, `iam.raw.ldap` |
+| Exemples | `iam.raw.activedirectory`, `iam.raw.isds`, `iam.raw.app-a` |
 | Partitionnement | Par `sourceId` |
 | Retention | 7 jours |
 | Compaction | Non |

@@ -43,7 +43,7 @@ InstantAccessProvider V1 est une plateforme **centralisée de gouvernance des id
 
 | Flux | Format | Description |
 |-----|--------|-------------|
-| **Entrée** | `arc.sync.identity`, `arc.sync.entitlement`, `arc.sync.assignment` | 3 Topics Kafka produits par **arc-consolidator** contenant l'image normalisée des identités, des entitlements et des affectations de tous les systèmes sources (AD, applications, systèmes RH). Chaque message inclut un champ `system` (e.g., `ad://corp.example.com`) permettant de déterminer la source et la cible. |
+| **Entrée** | `arc.sync.identity`, `arc.sync.entitlement`, `arc.sync.assignment` | 3 Topics Kafka produits par **arc-consolidator** (sources brutes) ou directement par un **agent conforme** (ex. `arc-agent-openldap`), contenant l'image normalisée des identités, des entitlements et des affectations de tous les systèmes sources (AD, applications, systèmes RH). Chaque message inclut un champ `system` (e.g., `ad://corp.example.com`) permettant de déterminer la source et la cible. |
 | **Sortie** | `arc.provisioning` | Topics Kafka contenant les ordres d'assignation à envoyer aux systèmes cibles via arc-publisher |
 
 ### 1.3 Principes clés
@@ -313,7 +313,7 @@ Un rôle **multi-source** (exemple : accès simultané à AD + application cloud
 
 ### 6.3 Gestion des ressources de sécurité (Entitlements Registry)
 
-La plateforme maintient un **registre centralisé des entitlements** disponibles dans chaque système source, alimenté par le **topic `arc.sync.entitlement`** (produit par arc-consolidator) :
+La plateforme maintient un **registre centralisé des entitlements** disponibles dans chaque système source, alimenté par le **topic `arc.sync.entitlement`** (produit par arc-consolidator ou par un agent conforme) :
 
 | Topic | Entitlements consommés | Système | Champ `system` |
 |-------|----------------------|--------|----------------|
@@ -504,7 +504,7 @@ Au démarrage ou lors de l'onboarding d'une nouvelle source système, la platefo
     │   - arc.sync.assignment
     │
     ├─► Consommer tous les messages (offset = 0) de chaque topic
-    │   Messages déjà normalisés au modèle IAM abstrait par arc-consolidator
+    │   Messages déjà normalisés au modèle IAM abstrait (par arc-consolidator ou par l'agent)
     │
     ├─► Pour chaque message :
     │   - Extraire le champ `system` (détermine source ET cible)
@@ -541,7 +541,7 @@ Structure persistée (construite à partir des messages `arc.sync.entitlement`) 
 }
 ```
 
-**Note** : Les données proviennent directement du topic `arc.sync.entitlement`, déjà normalisées par arc-consolidator. Le champ `system` permet d'identifier à la fois la source et la cible (même système).
+**Note** : Les données proviennent directement du topic `arc.sync.entitlement`, déjà normalisées en amont (arc-consolidator ou agent conforme). Le champ `system` permet d'identifier à la fois la source et la cible (même système).
 
 ---
 

@@ -18,6 +18,8 @@ ISDS / equip.    ──► Syslog UDP/TLS  ──► input syslog             �
 ... (autres)     ──► ...              ──► ...                     ──► iam.raw.{sourceId}       ──► ...                        ──► arc
 ```
 
+> **Deux chemins vers `arc.sync.*`.** Ce document décrit le chemin des **sources brutes** (collecteur, topic `iam.raw.*`, normalisation par `arc-consolidator`, publication sur `arc.sync.*`). Le contrat public de la plateforme est `arc.sync.*` : un agent qui sait produire ce format (par exemple `arc-agent-openldap`, document 12) publie directement dessus et n'a pas besoin du consolidateur. Une spécificité client suit le même chemin : elle écrit son agent et respecte le contrat. Voir [00-modele-abstrait.md](00-modele-abstrait.md).
+
 ---
 
 

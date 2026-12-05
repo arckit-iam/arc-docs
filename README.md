@@ -40,7 +40,7 @@ Scripts et fichiers d'exemple référencés par la documentation de collecte AD 
 
 | Dépôt | Rôle |
 |---|---|
-| `arc-consolidator` | Normalise les événements `iam.raw.*` vers les topics `arc.sync.*` |
+| `arc-consolidator` | Adaptateur des sources brutes : normalise les événements `iam.raw.*` (AD, ISDS) vers les topics `arc.sync.*`. Un agent conforme (ex. `arc-agent-openldap`) publie directement sur `arc.sync.*` |
 | `arc-publisher` | Planifie et publie les événements de provisioning (`arc.provisioning`) |
 | `arc-agent-ad` | Agent d'exécution du provisioning Active Directory |
 | `arc-agent-openldap` | Agent de provisioning LDAP et de collecte temps réel des changements, validé sur Apache DS (document 12) |

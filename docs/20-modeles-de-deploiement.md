@@ -18,6 +18,15 @@ Le **module d'audit** (section 6) est une option distincte, disponible en SaaS e
 - Cadre **en pointillé** : hébergé et exploité par le client.
 - Les flèches indiquent le sens de la **connexion initiée** : en hybride, toutes les connexions entre le client et Arckit sont **sortantes depuis le client**. Aucun accès entrant vers les annuaires du client n'est nécessaire.
 
+### Deux chemins pour les événements
+
+Le contrat public de la plateforme est `arc.sync.*` (identités, droits, affectations). Tout ce qui est en aval ne lit que ces topics. Deux chemins y mènent :
+
+1. **Agent conforme** : l'agent connaît son système, traduit lui-même ses changements dans le modèle commun et publie directement sur `arc.sync.*` (c'est le cas d'`arc-agent-openldap`). Aucun composant intermédiaire.
+2. **Source brute** (Active Directory via WEF, ISDS via syslog) : le collecteur publie le format natif sur `iam.raw.*` et `arc-consolidator` le traduit en `arc.sync.*`.
+
+Une spécificité client suit le premier chemin : le client écrit son agent et respecte le contrat (section 5), sans modifier la plateforme. Les schémas ci-dessous montrent le chemin direct ; `arc-consolidator` n'apparaît que lorsqu'une source brute est branchée.
+
 ## 2. Full SaaS
 
 ```mermaid
@@ -31,7 +40,7 @@ flowchart LR
         MGR -- "ordres" --> BUS{{"Bus de messages"}}
         BUS --> PUB["arc-publisher"] --> DIR
         DIR -- "changements" --> AGT["Agents de collecte"] --> BUS
-        BUS --> CONS["arc-consolidator"] --> MGR
+        BUS --> MGR
     end
 ```
 
@@ -49,7 +58,7 @@ flowchart LR
         MGR -- "ordres" --> BUS{{"Bus de messages"}}
         BUS --> PUB["arc-publisher"] --> DIR
         DIR -- "changements" --> AGT["Agents de collecte"] --> BUS
-        BUS --> CONS["arc-consolidator"] --> MGR
+        BUS --> MGR
     end
     INT["Accompagnement à l'intégration<br/>(facultatif)"] -. "installation, configuration" .-> CLIENT
 ```
@@ -74,13 +83,15 @@ flowchart LR
         BUS{{"Bus de messages<br/>ACL par client"}}
         CONSOLE["arc-console"] --> MGR["identity-manager<br/>product-manager"]
         MGR -- "ordres" --> BUS
-        BUS --> CONS["arc-consolidator"] --> MGR
+        BUS --> MGR
         REG["arc-companies"] --- MGR
     end
-    AGT -- "événements normalisés (connexion sortante, TLS)" --> BUS
+    AGT -- "événements arc.sync.* (connexion sortante, TLS)" --> BUS
     AGT -- "lit les ordres du client (connexion sortante)" --> BUS
     AUTHC -- "jeton signé par le client (JWKS déclaré)" --> MGR
 ```
+
+Pour une source brute (Active Directory, ISDS), `arc-consolidator` est exploité à côté du bus (chez Arckit ou chez le client) : il lit `iam.raw.*` et publie `arc.sync.*`.
 
 ### 4.2 Variante B : agents et bus local chez le client
 
@@ -129,7 +140,7 @@ Un client peut **adapter, dupliquer (fork) ou remplacer** un agent, y compris pa
 
 | Élément du contrat | Où il est décrit |
 |---|---|
-| Événements bruts (`iam.raw.<source>`) : structure, clé de message, idempotence | Document 12, § 4.5 |
+| Événements de synchronisation (`arc.sync.identity`, `.entitlement`, `.assignment`) : structure, clés de message, identifiants déterministes, idempotence, absence de secret | Document 12, § 4.5 ; document 00 |
 | Ordres de provisioning (`arc.provisioning.identity`, `.entitlement`, `.assignment`) : enregistrement `ProvisioningCommand`, idempotence, filtre par `targetSystem` | Document 12, § 3.1 |
 | Reprise après coupure (curseur) | Document 12, § 4.8 |
 
@@ -186,7 +197,8 @@ En on-premise, le client installe lui-même le module d'audit s'il le souhaite.
 | Composant | Full SaaS | Hybride | Full on-premise |
 |---|---|---|---|
 | Console, `identity-manager`, `product-manager`, `arc-companies` | Arckit | Arckit | Client |
-| `arc-publisher`, `arc-consolidator` | Arckit | Arckit | Client |
+| `arc-publisher` | Arckit | Arckit | Client |
+| `arc-consolidator` (sources brutes uniquement) | Arckit | Arckit ou client | Client |
 | Bus de messages | Arckit | Arckit (A) ou client + Arckit (B) | Client |
 | Annuaires des comptes | Arckit | **Client** | Client |
 | `arc-auth` (authentification) | Arckit | **Client** | Client |

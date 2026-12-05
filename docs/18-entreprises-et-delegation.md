@@ -119,7 +119,7 @@ Règles :
 | `arc-auth` | Ajoute le claim `company` au jeton ; applique les groupes de rôles de l'entreprise ; limiteur de tentatives par entreprise et identifiant. Nouveau rôle `ARC_OPERATOR` (section 6). |
 | `product-manager`, `identity-manager` | Colonne `company` sur **toutes** les tables, incluse dans les clés uniques ; filtre systématique par l'entreprise du jeton (discriminant Hibernate `@TenantId`) ; migrations Flyway ; `FeatureGate`. Matricules : séquence par entreprise (section 9). |
 | `arc-publisher` | L'ordre porte `company` ; l'annuaire cible et le routage viennent de l'entreprise ; l'ordre est publié sur le topic des ordres de l'entreprise. |
-| `arc-consolidator` | `company` obligatoire sur chaque événement, **déduite du topic** (jamais de la charge utile) ; clé de partition préfixée par l'entreprise. |
+| `arc-consolidator` | `company` obligatoire sur chaque événement, **déduite du topic** (jamais de la charge utile) ; clé de partition préfixée par l'entreprise. Un agent conforme qui publie directement sur `arc.sync.*` applique la même règle. |
 | Agents (`arc-agent-ad`, `arc-agent-openldap`) | Paramètre `COMPANY` ; un agent ignore les ordres d'une autre entreprise ou d'un autre annuaire. |
 | `arc-console` | Affiche l'entreprise courante ; menus déduits des fonctions actives ; écran **Entreprises** réservé à `ARC_OPERATOR`. |
 | Bus de messages | Attribut `company` (extension CloudEvents) obligatoire ; topics et droits d'accès par entreprise (section 6). |
