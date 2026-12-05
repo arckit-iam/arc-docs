@@ -70,7 +70,7 @@ Il pilote la plateforme : il définit le catalogue de droits et dispose de toute
 **Fixer les quotas**
 
 1. Ouvrir *Produits → Quotas* : sous « Valeurs par défaut », définir les limites copiées dans chaque nouveau produit (les produits existants ne changent pas).
-2. Pour un produit, « Fixer un quota » pose ou remplace une limite (comptes par type et annuaire, ou groupes de sécurité par annuaire). Un critère « Tous » élargit la règle ; la règle la plus fine l'emporte. Sans règle, aucune limite.
+2. Pour un produit, ouvrir le *Catalogue* et cliquer sur « Quotas » sur sa ligne, puis « Fixer un quota » : cela pose ou remplace une limite (comptes par type et annuaire, ou groupes de sécurité par annuaire). Un critère « Tous » élargit la règle ; la règle la plus fine l'emporte. Sans règle, aucune limite.
 3. Quand un quota est atteint, plus personne ne peut créer de compte ni de groupe, administrateur compris. Valider ou refuser les demandes d'augmentation des responsables, ou relever la limite directement (document 15, § 4.1).
 
 **Surveiller**
@@ -137,8 +137,8 @@ Il répond d'un ou plusieurs produits et ne voit que ceux-là (document 15, §5.
 
 **Suivre et augmenter un quota**
 
-1. Ouvrir *Produits → Quotas* : chaque produit affiche l'utilisé sur la limite fixée ; les informations non lues signalent un quota atteint ou une création refusée.
-2. Quand un quota est atteint, la création de comptes ou de groupes est bloquée. Cliquer sur « Demander une augmentation », indiquer la limite souhaitée et le motif.
+1. Ouvrir le *Catalogue* et cliquer sur « Quotas » sur la ligne d'un produit : il affiche l'utilisé sur la limite fixée. La page *Produits → Quotas* liste les informations non lues (quota atteint, création refusée) et les demandes.
+2. Quand un quota est atteint, la création de comptes ou de groupes est bloquée. Dans les quotas du produit, cliquer sur « Demander une augmentation », indiquer la limite souhaitée et le motif.
 3. L'administrateur valide (éventuellement avec une autre limite) ou refuse ; le responsable en est informé.
 
 **Créer un compte applicatif**
