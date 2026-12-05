@@ -74,7 +74,7 @@ Règles communes à tous les agents :
 
 | Agent | Remontée | Exécution | Notes |
 |---|---|---|---|
-| `arc-agent-ad` | Événements Windows relayés par WEF, traduits et publiés sur `arc.sync.*` | Création, modification, suppression de comptes et groupes, affectations | La collecte est activée par `ARC_AGENT_COLLECTION_ENABLED`, sur une seule instance par flux WEF (annexe A) |
+| `arc-agent-ad` | Événements Windows relayés par WEF, traduits et publiés sur `arc.sync.*` (depuis la version 0.3.0) | Création, modification, suppression de comptes et groupes, affectations | La collecte est activée par `ARC_AGENT_COLLECTION_ENABLED`, sur une seule instance par flux WEF (annexe A) |
 | `arc-agent-openldap` | Recherche persistante ou Syncrepl, curseur de reprise | Idem, sur OpenLDAP et Apache DS | Voir [12-agent-openldap.md](12-agent-openldap.md) |
 
 `arc-consolidator`, qui traduisait auparavant les événements bruts, est **déprécié** : chaque agent fait désormais cette traduction lui-même.
