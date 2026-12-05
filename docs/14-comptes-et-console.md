@@ -1,6 +1,6 @@
 # 14 — Comptes, identités et console web (`product-manager`, `identity-manager`, `arc-console`)
 
-> **Statut : implémenté et validé en démonstration** (`demo/docker-compose.yml`). Ce document décrit la gestion des comptes rattachés aux produits et aux identités humaines, ainsi que la console web qui remplace `arc-gateway` et `arc-gateway-frontend-node`.
+> **Statut : implémenté et validé en démonstration** (`demo/docker-compose.yml`). Ce document décrit la gestion des comptes rattachés aux produits et aux identités humaines, ainsi que la console web.
 
 ## 1. Objectifs
 
@@ -128,11 +128,7 @@ Routes : `/accounts/{identifiant}/dates`, `/accounts/{identifiant}/cancel-pendin
 - **Guides** : un guide par profil dans Aide → Guides (document 17).
 - En-têtes `Content-Security-Policy` stricts, aucune donnée injectée par `innerHTML`.
 
-## 6. Abandon d'`arc-gateway` et `arc-gateway-frontend-node`
-
-L'authentification Kerberos/SPNEGO de ces deux composants est abandonnée au profit de jetons JWT émis par `arc-auth` et d'une console dédiée. Les dépôts ne sont plus maintenus ; ils pourront être archivés.
-
-## 7. Ports de démonstration
+## 6. Ports de démonstration
 
 | Service | Port |
 |---|---|
