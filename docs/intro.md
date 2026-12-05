@@ -26,6 +26,8 @@ Deux familles de consommateurs sont adressées :
 | `docs/05-publication-messaging.md` | Choix du broker, topologie des topics `iam.*`, schémas CloudEvents |
 | `docs/06-soc-securite.md` | Cas d'usage SOC, règles de détection, intégration SIEM |
 | `docs/11-adapter-sources.md` | **Extensibilité** : AD Adapter, App Adapter (webhook/CDC/polling), LDAP Adapter |
+| `docs/16-identite-visuelle.md` | **Marque** : symbole ∅ construit avec un « A », palette, signature, déclinaisons, règles d'usage |
+| `docs/17-guides-par-persona.md` | **Guides** : un parcours par profil (administrateur, gestionnaire, responsable de produits, lecture seule), vocabulaire |
 
 > Documents prÃ©vus, pas encore rÃ©digÃ©s : synchronisation Ã©vÃ©nementielle (pattern Outbox, idempotence, replay), comparatif technologique du broker, sÃ©curitÃ© de l'architecture, roadmap (Entra ID, MFA, UEBA).
 

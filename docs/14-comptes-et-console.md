@@ -61,6 +61,28 @@ Console / API --POST /accounts--> product-manager | identity-manager --ordre--> 
 - **Découverte** (`ARC_DISCOVERY_ENABLED=true`) : chaque événement de `arc.sync.identity` est comparé aux motifs des types. L'identifiant utilisé est le champ `name` (identifiant technique : `uid` LDAP, `sAMAccountName`), à défaut `displayName` lorsque `name` est un DN. Un compte reconnu est enregistré avec la source `DISCOVERED` ; s'il correspond à un produit ou à une identité existants, il y est corrélé, sinon il reste **non corrélé**. `POST /accounts/correlate` rejoue la corrélation (par exemple après la création du produit).
 - **Création** : `POST /accounts` crée le compte et un ordre de provisioning à destination d'`arc-publisher` (source `API`).
 
+### Annuaires cibles multiples
+
+Un déploiement peut alimenter **plusieurs annuaires** (Active Directory, OpenLDAP, SCIM...). Le `targetSystem` d'un ordre n'est plus global : il vient de l'annuaire choisi.
+
+- **Catalogue** : `arc.directories.targets[n].{id,label,type}` (variables `ARC_DIRECTORIES_TARGETS_0_ID=ad://AD01`, `..._0_LABEL`, `..._0_TYPE`). Le type (`AD`, `LDAP`, `SCIM`, `OTHER`) se déduit du schéma de l'identifiant (`ad://`, `ldap://`, `scim://`) s'il est omis. L'annuaire désigné par `ARC_PUBLISHER_TARGET_SYSTEM` existe toujours et reste l'**annuaire par défaut**. Lecture : `GET /directories` (`id`, `label`, `type`, `primary`) sur les deux managers.
+- **Compte** : un type de compte peut désigner un annuaire (`arc.accounts.types[n].directory`, `ARC_ACCOUNTS_TYPES_0_DIRECTORY`) ; sans valeur, le compte va dans l'annuaire par défaut. L'annuaire est figé sur le compte à sa création (champ `directory`, migration `V6`) et sert de cible à tous ses ordres. Un identifiant restant unique, une même personne présente dans deux annuaires reçoit **deux comptes de deux types** différents.
+- **Profil** (`product-manager`) : le profil porte son annuaire (`directory`, vide = défaut ; un annuaire inconnu est refusé par `400`) ; l'ordre de création du groupe lui est adressé.
+- **Droits utilisateurs** (`identity-manager`) : un type de compte qui désigne un annuaire ne reçoit que les entitlements de cet annuaire ; un rôle dont aucun entitlement n'est délivrable dans cet annuaire est refusé. Un type sans annuaire explicite accepte tous les entitlements (compatibilité).
+- **Agents** : une instance par annuaire (`TARGET_SYSTEM`), qui ignore les ordres destinés à un autre. Il n'existe pas encore d'agent SCIM.
+
+### Équipes
+
+`identity-manager` tient un **référentiel d'équipes** (donnée de référence, aucun ordre vers l'annuaire) : nom (`[a-z0-9][a-z0-9._-]{0,99}`, non modifiable), description, équipe parente facultative, **responsables** et **membres** (matricules d'identités existantes). Une identité peut appartenir à plusieurs équipes ; les cycles sont refusés, une équipe qui a des sous-équipes ne se supprime pas.
+
+| Route | Rôle requis |
+|---|---|
+| `GET /teams`, `GET /teams/{nom}`, `GET /identities/{matricule}/teams` | `ARC_READER`, `ARC_PUBLISHER`, `ARC_ADMIN` |
+| `POST /teams`, `PUT /teams/{nom}`, `DELETE /teams/{nom}` | `ARC_ADMIN` |
+| `PUT` / `DELETE /teams/{nom}/members/{matricule}` et `/managers/{matricule}` (idempotents) | `ARC_ADMIN` |
+
+Le cloisonnement d'un responsable à ses équipes (rôle `ARC_MANAGER`) et les demandes de droits restent à implémenter (document 15, § 5.3 et 5.4).
+
 ### Ordres, temporalité et annulation
 
 Les managers ne connaissent pas l'annuaire cible : ils émettent des **ordres** métier (`CREATE` / `DELETE`, cible `IDENTITY` ou `ENTITLEMENT`) qui portent le **type de compte** (`accountType`) et, pour un profil, le **périmètre** (`scope`). L'agent associe lui-même chaque type de compte à sa branche d'annuaire (par exemple `standard` → `ou=Tier2`, `admin` → `ou=Tier0`), par sa configuration (`AD_ACCOUNT_TYPE_*_OU`, `ARC_AGENT_LDAP_ACCOUNT_TYPE_*_OU`). Un type que l'agent ne connaît pas est refusé.
@@ -100,6 +122,10 @@ Routes : `/accounts/{identifiant}/dates`, `/accounts/{identifiant}/cancel-pendin
 - Le serveur de la console sert l'interface et relaie, sans état et sans CORS, les appels `/api/pm/*` (`product-manager`) et `/api/im/*` (`identity-manager`) en transmettant l'en-tête `Authorization`.
 - Les rôles du jeton ne servent qu'à afficher ou masquer les actions : **les API restent seules juges des droits**.
 - Comptes et profils affichent leur période de validité (début, fin) et leur statut (création planifiée, actif, expiré) ; les dates se modifient et l'ordre en attente s'annule depuis l'interface.
+- **Accueil** : une tuile par thématique (Collaborateurs, Produits, Organisation, Habilitations, Configuration, Aide) avec les volumes (identités, comptes, produits, rôles, activités) et un lien vers les comptes non corrélés ; le menu de gauche suit le même regroupement. Les vues **Équipes** (liste, fiche avec responsables et membres, création et modification par les administrateurs, équipes d'une identité dans sa fiche) et **Annuaires** (annuaires cibles et annuaire par défaut) sont disponibles ; le choix de l'annuaire d'un profil apparaît à sa création lorsqu'il y en a plusieurs, et une colonne « Annuaire » figure sur les comptes, les profils et les types.
+- **Quotas** (groupe Produits) : usage par produit, informations non lues, demandes d'augmentation (validation ou refus par l'administrateur) et valeurs par défaut des nouveaux produits (document 15, § 4.1).
+- **Thèmes** : « classique » (clair ou sombre selon le système) et « cyber » (style consoles de cybersécurité), au choix de l'utilisateur ; contrastes supérieurs à 7 : 1, focus visible, respect de `prefers-reduced-motion` et `prefers-contrast`.
+- **Guides** : un guide par profil dans Aide → Guides (document 17).
 - En-têtes `Content-Security-Policy` stricts, aucune donnée injectée par `innerHTML`.
 
 ## 6. Abandon d'`arc-gateway` et `arc-gateway-frontend-node`

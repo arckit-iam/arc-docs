@@ -56,6 +56,27 @@ Les « profils » actuels de `product-manager` ne changent pas : ce sont des ent
    - Le compte provisionné pour un droit (point 7) suit la même règle : il n'est désactivé que lorsque plus aucun contrat actif n'exige son type.
    - Modifier les dates d'un contrat (prolongation, raccourcissement, annulation) recalcule la frise de l'identité et annule ou replanifie les ordres en attente (`cancel-pending`) ; seule la différence est émise.
 
+### 3.1 Le rôle porte son type de compte et le cycle de vie du compte
+
+Un rôle déclare **le type de compte qu'il délivre** (`standard`, `admin`, …) ; l'annuaire cible en découle, le type étant lui-même rattaché à un annuaire (AD, OpenLDAP…). Les lignes d'activité et les assignations directes n'ont donc plus besoin de préciser le type : il est repris du rôle (il reste possible de le fournir, à condition qu'il soit autorisé par le périmètre et accepte un entitlement du rôle). Quand une identité reçoit un rôle, elle obtient le profil **et** le compte du type associé si elle ne l'a pas encore.
+
+Le rôle porte aussi la **règle de cycle de vie** du compte, en jours calendaires autour des dates de droit (début D, dernier jour F). Toute valeur absente prend son défaut :
+
+| Paramètre | Sens | Défaut |
+|---|---|---|
+| `createLeadDays` (x) | le compte est créé x jours avant D, et ses droits lui sont donnés dès lors | 0 |
+| `enableLeadDays` (y) | le compte est activé y jours avant D ; y ≤ x | x |
+| `disableDelayDays` (a) | le compte est désactivé a jours après F ; a ≤ b | b |
+| `deleteDelayDays` (b) | le compte est supprimé b jours après F | 0 |
+
+- Si y < x, le compte est créé à D−x avec ses droits mais **reste désactivé** jusqu'à D−y. Symétriquement, entre F+a et F+b il est désactivé mais conservé : c'est la **période de grâce** (maintien temporaire du compte, restitution du matériel, etc.).
+- Plusieurs rôles ou contrats portant le même compte : le compte est créé et activé à la **plus précoce** des dates, désactivé et supprimé à la **plus tardive**. Un rôle qui réapparaît pendant la période de grâce réactive le compte au lieu d'en recréer un.
+- Quand plus aucun rôle ne justifie le compte (retrait anticipé, fin de contrat), la règle du dernier rôle s'applique : suppression immédiate si b = 0, sinon désactivation à aujourd'hui + a − 1 et suppression à aujourd'hui + b − 1.
+- Activer et désactiver sont des ordres `MODIFY` portant l'attribut `accountEnabled` (`true` / `false`) ; la création d'un compte encore désactivé ajoute `accountEnabled=false`. L'agent AD le traduit en `userAccountControl` (512 / 514) ; l'agent OpenLDAP pose ou retire un attribut de verrou configurable (`disable-attribute`, par défaut `pwdAccountLockedTime`).
+- Un type de compte ne peut pas être changé sur un rôle déjà utilisé.
+
+Limite connue : l'activation d'un compte AD exige un mot de passe conforme à la politique du domaine, non géré ici ; les ordres d'activation et de désactivation n'ont pas été éprouvés sur un AD ou un Apache DS réel.
+
 ## 4. Côté produits (`product-manager`)
 
 **Avis : `product-manager` n'a ni rôle ni activité. Il assigne directement des entitlements de son propre produit à ses comptes applicatifs.**
@@ -71,6 +92,36 @@ Les « profils » actuels de `product-manager` ne changent pas : ce sont des ent
 Une activité décrit le travail d'une personne ; une application n'en a pas. Le regroupement d'entitlements en rôles relève de la gestion des identités et n'a pas sa place dans le service qui décrit les produits. En revanche la brique « assignation datée avec ordre annulable » est identique pour les deux sujets et gagne à être mutualisée dans le contrat d'ordre (section 6).
 
 Règle de périmètre commune : un compte applicatif ne reçoit un entitlement TIER0 que si son produit est lui-même déclaré TIER0.
+
+### 4.1 Comptes non humains : cycle de vie du produit et quotas (fait)
+
+Un compte non humain suit le cycle de vie de son produit : il naît avec lui, et la suppression du produit déprovisionne ses comptes applicatifs et ses profils (les comptes simplement découverts sont détachés, pas supprimés). Dans son périmètre (claim `products`), le responsable du produit peut créer des comptes, dans la limite de **quotas portés par le produit** et gérés en base (`quota`, `quota_default`, `quota_request`, `quota_notification`, migration V7).
+
+| Élément | Règle |
+|---|---|
+| Nature | `ACCOUNT` (nombre de comptes applicatifs) ou `GROUP` (nombre de groupes de sécurité, c'est-à-dire de profils du produit) |
+| Portée | type de compte (comptes seulement) et annuaire cible, tous deux facultatifs |
+| Critère absent | la règle est plus générique : elle vaut pour tous les types ou tous les annuaires |
+| Plusieurs règles applicables | la plus fine s'applique : type renseigné (2 points) + annuaire renseigné (1 point) ; le type l'emporte donc sur l'annuaire en cas d'égalité. Une règle plus fine peut être plus stricte comme plus large |
+| Aucune règle applicable | pas de limite |
+| Quota atteint | la création est refusée (`409`) pour **tout le monde**, administrateur compris |
+| Modification | seul `ARC_ADMIN` fixe, change ou supprime un quota |
+
+Un compte ou un groupe sans annuaire explicite compte dans l'annuaire par défaut. Remplacer un profil existant (même nom) ne consomme pas de quota de groupe.
+
+**Information et demandes.** Le responsable est informé (notifications `REACHED` quand une création atteint la limite, `REFUSED` quand une création est refusée ; `INCREASED` ou `REJECTED` après décision), sans doublon tant qu'une notification non lue de même type et de même portée existe. Il peut demander une augmentation sur une règle existante (nouvelle limite supérieure à l'actuelle, une seule demande en attente par portée) ; l'administrateur la valide (avec la limite demandée ou une autre) ou la refuse, avec un commentaire.
+
+**Valeurs par défaut.** L'administrateur définit des quotas par défaut, copiés dans chaque produit **à sa création** ; les produits existants ne sont pas modifiés.
+
+| Point d'accès (`product-manager`) | Rôle |
+|---|---|
+| `GET /products/{p}/quotas` (usage) ; `PUT` / `DELETE` | lecture selon le périmètre ; écriture `ARC_ADMIN` |
+| `GET` / `PUT` / `DELETE /quota-defaults` | lecture tous rôles ; écriture `ARC_ADMIN` |
+| `POST` / `GET /products/{p}/quota-requests`, `GET /quota-requests` | création : périmètre d'écriture du produit |
+| `POST /quota-requests/{id}/approve` ou `/reject` | `ARC_ADMIN` |
+| `GET /quota-notifications`, `POST /products/{p}/quota-notifications/{id}/read` | selon le périmètre |
+
+Limites : le quota de groupes compte les profils du produit (pas de modèle d'appartenance) ; la vérification précède l'enregistrement sans verrou, deux créations simultanées peuvent dépasser la limite d'une unité ; les quotas ne s'appliquent pas aux comptes découverts ou corrélés dans l'annuaire.
 
 ## 5. Droits d'accès à ARC
 
@@ -122,6 +173,66 @@ La même notion de responsable est voulue sur un **périmètre d'identités** po
 
 Le mécanisme (groupes d'annuaire `arc-perimeter-<critère>` lus par `arc-auth`, jugement dans l'API) serait identique à celui des produits. À trancher avant le codage.
 
+> **Proposition** : le critère est l'**équipe** (option 2, §5.3). Le responsable d'équipe étend ainsi le même mécanisme aux identités.
+
+### 5.3 Persona `ARC_MANAGER` : responsable d'équipe (conception ; modèle d'équipe implémenté, cloisonnement non implémenté)
+
+Un **responsable d'équipe** voit et manipule **uniquement les identités de ses équipes**, et valide les demandes de ses collaborateurs. Le terme générique est **équipe ou organisation** : un regroupement d'identités, éventuellement hiérarchique (service, direction, entité).
+
+- **Modèle d'équipe** (dans `identity-manager`, **implémenté**, document 14 « Équipes ») : un nom, un parent facultatif, une liste de membres (matricules), une liste de responsables. Une identité peut appartenir à plusieurs équipes. L'appartenance est une **donnée du référentiel**, pas un droit d'accès : elle ne produit aucun ordre vers l'annuaire. Les écritures sont réservées à `ARC_ADMIN`.
+- **Groupes** : un groupe d'annuaire par équipe, `arc-manager-<équipe>` (préfixe configurable, comme `ARC_AUTH_ROLE_OWNER_GROUP_PREFIX`). Le membre d'au moins un groupe reçoit le rôle `ARC_MANAGER`.
+- **Jetons** : `arc-auth` ajoute le claim `roles` (`ARC_MANAGER`) et le claim `teams` (liste des équipes, comme `products`).
+- **Périmètre hérité** : un responsable voit aussi les sous-équipes de ses équipes (choix à confirmer, §8 point 8).
+- **`identity-manager`** applique le périmètre :
+
+| Action | Responsable de l'équipe `Finance` |
+|---|---|
+| Lire une identité, ses contrats, comptes, assignations et droits effectifs | Oui, pour les membres de `Finance` seulement |
+| Identité hors périmètre en lecture | `404` (son existence n'est pas révélée) |
+| Assigner une **activité** à un membre, poser des dates, annuler un ordre en attente | Oui, sur le contrat du membre |
+| Assigner un **rôle direct** (exception) | `403` (réservé à `ARC_PUBLISHER` / `ARC_ADMIN`) |
+| Activité contenant un rôle TIER0 ou à validation supérieure | La demande remonte au niveau suivant (§5.4) ; pas d'assignation directe |
+| Valider ou refuser une demande d'un membre | Oui, sauf la sienne |
+| Créer une identité ou un contrat, créer ou modifier un rôle, une activité | `403` |
+| `product-manager` | Lecture seule avec `ARC_READER`, sinon refus (`403`) |
+- Cumul avec `ARC_READER` : lecture de tout, écriture limitée à ses équipes. Cumul avec `ARC_OWNER` : ses produits en plus.
+- **Console** : l'espace *Organisation → Équipes* liste ses équipes et leurs membres ; les identités hors périmètre ne sont pas listées.
+- C'est le « Responsable métier » du document 01 (§8.1, §8.3), avec pour périmètre une équipe.
+
+### 5.4 Persona `ARC_USER` : collaborateur en libre-service (conception, non implémenté)
+
+Un **collaborateur** accède à **ses propres informations** et peut **demander des droits**. C'est le « Demandeur de droits » du document 01 (§8.1).
+
+- **Rattachement du jeton à l'identité** : le sujet du jeton (`sub`) est l'identifiant d'un compte utilisateur ; `identity-manager` en déduit l'identité par la corrélation des comptes (document 14 §3). Un compte non corrélé n'a pas d'espace personnel. Aucun identifiant d'identité ne circule dans l'URL : l'API se résout à partir du jeton, ce qui interdit de lire un tiers.
+- **Rôle `ARC_USER`** : donné par le groupe `arc-users`. Pour qu'une personne puisse se connecter avec un compte créé par ARC (§1), l'appartenance à `arc-users` est délivrée par un rôle de base inclus dans l'activité d'accueil de chaque contrat, sans validation (les noms exacts sont à fixer à la mise en œuvre).
+- **Catalogue demandable** : seule une activité marquée `requestable` peut être demandée. On demande une **activité**, jamais un rôle : le rôle direct reste l'exception du gestionnaire.
+
+| Action | Collaborateur |
+|---|---|
+| Lire sa fiche, ses contrats, ses comptes, ses assignations et ses droits effectifs | Oui, les siens uniquement |
+| Lire l'identité ou les droits d'un tiers | `404` |
+| Créer une demande d'activité (motif, dates facultatives dans son contrat) | Oui |
+| Annuler sa demande tant qu'elle est `PENDING` | Oui |
+| Valider sa propre demande | `403` |
+| Assigner directement un rôle ou une activité | `403` |
+
+**Demande de droits** :
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING : le collaborateur demande
+    PENDING --> APPROVED : validation (niveau final)
+    PENDING --> REJECTED : refus motivé
+    PENDING --> CANCELLED : annulation par le demandeur
+    APPROVED --> [*] : assignation créée
+```
+
+- **Validation** : le responsable d'équipe valide (niveau 1). Si l'activité contient un rôle sensible, la demande continue vers un gestionnaire, puis un administrateur, selon `validationLevels` (document 01 §14). **Pas d'auto-validation** : le valideur ne peut pas être le demandeur, même s'il cumule les rôles. Sans responsable d'équipe, la demande est portée par un gestionnaire.
+- **Effet** : une demande validée crée une assignation `ACTIVITY` sur le contrat du demandeur, avec les dates demandées ; tout le reste (ordres, comptage de références, création du compte manquant, §3) est inchangé. Tant que la demande est `PENDING`, aucun ordre n'est émis.
+- **Trace** : chaque transition conserve l'acteur, la date et le motif (document 01 §14.4).
+- **API (esquisse)** : `GET /me`, `GET /me/rights`, `GET /me/requests`, `POST /me/requests`, `DELETE /me/requests/{id}` pour le collaborateur ; `GET /requests?status=PENDING`, `POST /requests/{id}/approve` et `/reject` pour les valideurs, filtrées par périmètre.
+- **Console** : *Mon espace* (fiche, comptes, droits) et *Mes demandes*; pour un responsable, une liste de demandes à valider.
+
 ## 6. Ordres et flux
 
 Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assignation est un troisième cas :
@@ -159,6 +270,10 @@ Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assigna
 | 4 bis | ARC est-il plafonné (TIER1) ou délègue-t-il le TIER0 à un agent dédié ? | À décider par déploiement (§5) ; le modèle supporte les deux. |
 | 5 | Un rôle peut-il couvrir plusieurs annuaires (AD et OpenLDAP) ? | Oui, chaque entitlement porte son système cible. |
 | 6 | Qui valide l'ajout d'un entitlement à un rôle quand il appartient à un autre produit ? | Plus tard (validation multiniveau) : le propriétaire du produit concerné ; au début, droit réservé aux administrateurs d'`identity-manager`. |
+| 7 | Comment un collaborateur est-il relié à son identité ? | Par la corrélation de son compte de connexion (§5.4) ; un compte non corrélé n'a pas d'espace personnel. |
+| 8 | Le responsable d'équipe voit-il les sous-équipes ? | Oui, par héritage de la hiérarchie d'équipes (§5.3) ; à confirmer. |
+| 9 | Qui valide quand le demandeur est lui-même le responsable de son équipe ? | Le responsable du parent, à défaut un gestionnaire ; jamais lui-même. |
+| 10 | Quelles activités sont demandables ? | Un indicateur `requestable` sur l'activité, fixé par les administrateurs (§5.4). |
 
 ## 9. Étapes de mise en œuvre
 
@@ -168,6 +283,7 @@ Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assigna
 4. Produit « ARC » et ses trois rôles ; vérification de la connexion avec un compte provisionné.
 5. Assignations applicatives dans `product-manager`.
 6. Délégation fine par manager, puis validation multiniveau. **Responsable de produits (`ARC_OWNER`) : fait** (§5.1) ; périmètre d'identités à trancher (§5.2).
+7. Équipes (modèle et appartenances **implémentés** ; groupes `arc-manager-<équipe>` et claim `teams` restent à faire), puis **demandes de droits** (`/me/*`, `/requests/*`, statuts, pas d'auto-validation), puis rôles `ARC_MANAGER` et `ARC_USER` dans `arc-auth` et l'espace *Mon espace* / *Mes demandes* de la console. **Conception, non implémenté** (§5.3 et §5.4).
 
 ## 10. Limites connues de la première version
 
@@ -176,4 +292,5 @@ Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assigna
 - L'ordre entre création de compte et ajout au groupe repose sur l'ordre de soumission (même clé de partition), sans accusé de réception.
 - Les appartenances `DISCOVERED` (relevées dans l'annuaire) ne sont pas encore rapprochées des assignations.
 - Le périmètre d'identités du `ARC_OWNER` reste ouvert (§5.2).
+- Quotas (§4.1) : pas de verrou entre vérification et création, non appliqués aux comptes découverts, valeurs par défaut non rétroactives.
 - La politique de périmètre ne vérifie que la correspondance niveau / type de compte : un rôle `TIER0` reste assignable par un `ARC_PUBLISHER` ou un `ARC_ADMIN`.
