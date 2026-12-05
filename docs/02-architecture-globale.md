@@ -1,6 +1,6 @@
 # 02 — Architecture Globale
 
-> **Contrat public.** Les topics `arc.sync.*` (voir `00-modele-abstrait.md`) sont le point d'entrée des traitements en aval. Ils sont alimentés soit par `arc-consolidator`, qui normalise les sources brutes `iam.raw.*` décrites ci-dessous, soit directement par un agent conforme (ex. `arc-agent-openldap`). Le stream processor, l'enrichissement et la détection se branchent sur `arc.sync.*`, quelle que soit la voie d'origine.
+> **Contrat public.** Les topics `arc.sync.*` (voir `00-modele-abstrait.md`) sont le point d'entrée des traitements en aval. Ils sont alimentés directement par les agents (`arc-agent-ad`, `arc-agent-openldap`...), qui traduisent eux-mêmes les changements de leur système (voir `11-adapter-sources.md`). Le contenu ci-dessous décrit l'architecture initiale : `iam.raw.*` y est un topic technique de l'agent et non plus une étape de consolidation, et le stream processor, l'enrichissement et la détection se branchent sur `arc.sync.*`.
 
 ## 1. Principes directeurs
 

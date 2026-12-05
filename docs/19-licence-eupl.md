@@ -47,7 +47,7 @@ En pratique, cela protège contre le scénario suivant : une entreprise reprend 
 
 Si certains composants devaient être distribués sous une autre licence que l'EUPL, la séparation doit être **réelle** : dépôts distincts, contrats clairs, interfaces documentées et analyse des dépendances. Le simple fait d'appeler un module non EUPL depuis un module EUPL ne règle pas automatiquement les questions de licence.
 
-À ce jour, tous les composants décrits dans ce dossier (agents, `arc-publisher`, `arc-consolidator`, `arc-auth`, `product-manager`, `identity-manager`, `arc-console`) sont publiés sous EUPL-1.2.
+À ce jour, tous les composants décrits dans ce dossier (agents, `arc-publisher`, `arc-consolidator` (déprécié), `arc-auth`, `product-manager`, `identity-manager`, `arc-console`) sont publiés sous EUPL-1.2.
 
 ## 6. Points de vigilance
 

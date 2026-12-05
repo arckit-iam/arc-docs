@@ -18,14 +18,11 @@ Le **module d'audit** (section 6) est une option distincte, disponible en SaaS e
 - Cadre **en pointillé** : hébergé et exploité par le client.
 - Les flèches indiquent le sens de la **connexion initiée** : en hybride, toutes les connexions entre le client et Arckit sont **sortantes depuis le client**. Aucun accès entrant vers les annuaires du client n'est nécessaire.
 
-### Deux chemins pour les événements
+### Un seul chemin pour les événements
 
-Le contrat public de la plateforme est `arc.sync.*` (identités, droits, affectations). Tout ce qui est en aval ne lit que ces topics. Deux chemins y mènent :
+Le contrat public de la plateforme est `arc.sync.*` (identités, droits, affectations). Tout ce qui est en aval ne lit que ces topics. Un seul chemin y mène : l'**agent** connaît son système, traduit lui-même ses changements dans le modèle commun et publie directement sur `arc.sync.*` (`arc-agent-ad`, `arc-agent-openldap`...). Aucun composant intermédiaire.
 
-1. **Agent conforme** : l'agent connaît son système, traduit lui-même ses changements dans le modèle commun et publie directement sur `arc.sync.*` (c'est le cas d'`arc-agent-openldap`). Aucun composant intermédiaire.
-2. **Source brute** (Active Directory via WEF, ISDS via syslog) : le collecteur publie le format natif sur `iam.raw.*` et `arc-consolidator` le traduit en `arc.sync.*`.
-
-Une spécificité client suit le premier chemin : le client écrit son agent et respecte le contrat (section 5), sans modifier la plateforme. Les schémas ci-dessous montrent le chemin direct ; `arc-consolidator` n'apparaît que lorsqu'une source brute est branchée.
+Une spécificité client suit le même chemin : le client écrit ou adapte son agent et respecte le contrat (section 5, et document 11), sans modifier la plateforme.
 
 ## 2. Full SaaS
 
@@ -91,7 +88,7 @@ flowchart LR
     AUTHC -- "jeton signé par le client (JWKS déclaré)" --> MGR
 ```
 
-Pour une source brute (Active Directory, ISDS), `arc-consolidator` est exploité à côté du bus (chez Arckit ou chez le client) : il lit `iam.raw.*` et publie `arc.sync.*`.
+Pour Active Directory, l'agent lit le topic technique `iam.raw.activedirectory` alimenté par le collecteur WEF (voir document 11, annexe A) et publie `arc.sync.*`. Il n'y a pas de consolidateur.
 
 ### 4.2 Variante B : agents et bus local chez le client
 
@@ -198,7 +195,6 @@ En on-premise, le client installe lui-même le module d'audit s'il le souhaite.
 |---|---|---|---|
 | Console, `identity-manager`, `product-manager`, `arc-companies` | Arckit | Arckit | Client |
 | `arc-publisher` | Arckit | Arckit | Client |
-| `arc-consolidator` (sources brutes uniquement) | Arckit | Arckit ou client | Client |
 | Bus de messages | Arckit | Arckit (A) ou client + Arckit (B) | Client |
 | Annuaires des comptes | Arckit | **Client** | Client |
 | `arc-auth` (authentification) | Arckit | **Client** | Client |

@@ -36,7 +36,7 @@ Hors périmètre : réplication d'annuaire à annuaire, gestion des mots de pass
                                               └────────────────┘
 ```
 
-L'agent est un producteur **conforme** du contrat `arc.sync.*` : il n'a pas besoin d'`arc-consolidator`, qui ne sert qu'aux sources dont le format brut doit être traduit (document 11).
+L'agent est un producteur **conforme** du contrat `arc.sync.*` : il traduit lui-même les changements de son système, comme tout agent de la plateforme (document 11).
 
 L'agent regroupe deux responsabilités indépendantes, activables séparément par configuration :
 
@@ -330,7 +330,7 @@ Ajouts réalisés : `apacheds` et `arc-agent-openldap` sont en place (l'agent é
 |---|---|
 | `arc-auth` | Émission de jetons JWT (voir document 13) |
 
-Les images publiées (`:stable`) contiennent la collecte LDAP avec publication directe sur `arc.sync.*` à partir de `arc-agent-openldap` 0.3.0 ; `arc-consolidator` ne traite plus le LDAP. Avec des versions antérieures de l'agent, la collecte publie sur l'ancien topic `iam.raw.ldap` et n'est pas compatible avec cette version du contrat.
+Les images publiées (`:stable`) contiennent la collecte LDAP avec publication directe sur `arc.sync.*` à partir de `arc-agent-openldap` 0.3.0 ; `arc-consolidator`, déprécié, ne traite plus aucune source. Avec des versions antérieures de l'agent, la collecte publie sur l'ancien topic `iam.raw.ldap` et n'est pas compatible avec cette version du contrat.
 
 Scénario : `POST /orders` (`targetSystem` `ldap://LDAP01`) crée un utilisateur, un groupe et une affectation dans Apache DS, vérifiables avec `ldapsearch` ; chaque écriture réapparaît dans `arc.sync.*` avec `origin=arc-agent`. Modifier l'entrée `alice` avec `ldapmodify` produit un événement `MODIFIED` `origin=external` dans `arc.sync.identity` en quelques secondes (de même, l'ajout ou le retrait d'un `member` produit une affectation `ADDED` ou `REMOVED` dans `arc.sync.assignment`). Scénario cible : le `POST /orders` exige alors un jeton.
 

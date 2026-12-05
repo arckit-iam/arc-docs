@@ -1,8 +1,8 @@
 # 05 — Publication : Bus de Messages, Topic consolide et Referentiel PostgreSQL
 
 > Ce document utilise la nomenclature du modele IAM defini dans `docs/00-modele-abstrait.md`.
-> La collecte est assuree par Fluent Bit sur les serveurs de collecte (WEC, collecteurs syslog, etc.).
-> Les topics publics du modele commun (`arc.sync.*`) peuvent aussi etre alimentes directement par un agent conforme (ex. `arc-agent-openldap`), sans topic raw : voir `docs/00-modele-abstrait.md`.
+> La collecte est assuree par les agents. Le transport des evenements bruts de Windows (WEC, Fluent Bit) depose le format natif sur un topic technique `iam.raw.*` lu par l'agent.
+> Les topics publics du modele commun (`arc.sync.*`) sont alimentes directement par les agents (`arc-agent-ad`, `arc-agent-openldap`...), qui traduisent eux-memes les changements de leur systeme ; il n'y a pas de consolidateur : voir `docs/00-modele-abstrait.md` et `docs/11-adapter-sources.md`.
 
 ## 1. Topologie cible des topics Kafka
 
@@ -39,7 +39,7 @@
 
 | Propriete | Valeur |
 |---|---|
-| Visibilite | Interne (pipeline uniquement, ACL restreint) |
+| Visibilite | Technique : propre a l'agent qui le lit (ACL restreint), hors contrat public |
 | Format | JSON brut propre a chaque source |
 | Exemples | `iam.raw.activedirectory`, `iam.raw.isds`, `iam.raw.app-a` |
 | Partitionnement | Par `sourceId` |
@@ -191,7 +191,7 @@ Exemple (dans `data.identity.metadata`):
 
 ### Consumer (InstantAccessPublisher)
 
-- `group.id=instantaccesspublisher-consolidator`
+- `group.id=instantaccesspublisher-state` (un groupe par service lecteur)
 - `auto.offset.reset=earliest`
 - `enable.auto.commit=false`
 - commits apres transaction PostgreSQL reussie

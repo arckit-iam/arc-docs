@@ -1,5 +1,7 @@
 # 03 — Collecte des Logs Active Directory
 
+> **Position dans la chaîne.** Ce document décrit le transport des événements (audit, WEF, collecteur). Le topic `iam.raw.activedirectory` est un **topic technique** lu par `arc-agent-ad`, qui traduit chaque événement et le publie sur `arc.sync.*` ; il n'y a plus de consolidateur. Voir [11-adapter-sources.md](11-adapter-sources.md), annexe A.
+
 ## 1. Événements Windows ciblés
 
 Le **Security Event Log** Windows est la source principale. L'audit doit être activé sur tous les Domain Controllers.

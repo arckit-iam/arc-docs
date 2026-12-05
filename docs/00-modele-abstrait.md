@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Produit** | InstantAccessProvider |
-| **Composant concerné** | contrat `arc.sync.*` ; `arc-consolidator` pour les sources brutes |
+| **Composant concerné** | contrat `arc.sync.*` ; agents (connecteurs) qui le produisent |
 | **Objet** | Modèle d'identité abstrait, catalogue d'événements et règles de mapping par source |
 | **Format d'échange** | CloudEvents 1.0 sur Apache Kafka |
 
@@ -186,44 +186,32 @@ Quel que soit le système source, les événements se réduisent à **dix types*
 
 ## 4. Architecture multi-source
 
-La collecte est assurée par **Fluent Bit** ou **CAESAR** sur les serveurs de collecte (WEC, collecteurs syslog…). Le traitement métier est assuré en aval par le **Stream Processor**.
+Chaque système a son **agent** : le connecteur qui le connaît, traduit ses changements dans le modèle commun et les publie directement sur `arc.sync.*`. Il n'y a pas de composant de normalisation entre les agents et le bus (voir [11-adapter-sources.md](11-adapter-sources.md)).
 
 ```mermaid
 flowchart LR
     subgraph Sources
         AD["AD Domain Controllers"]
-        ISVD["ISVD / équipements"]
-        LNX["Serveurs Linux"]
-        APP["Applications"]
         LDAP["OpenLDAP / Apache DS"]
-        ENTRA["Entra ID"]
+        APP["Applications"]
+        RH["RH / achats / contrats"]
     end
 
-    AD -- WEF --> WEC --> FB["Fluent Bit"]
-    ISVD -- Syslog --> FB
-    LNX -- "Syslog / auditd" --> FB
-    APP -- "Webhook / REST / CDC" --> BR["Fluent Bit / bridge"]
-    ENTRA -- "Graph API" --> COL["Collecteur dédié"]
-    LDAP -- "Persistent Search / Syncrepl" --> AGT["Agent conforme<br/>(arc-agent-openldap)"]
+    AD -- "WEF" --> AGAD["arc-agent-ad"]
+    LDAP -- "Persistent Search / Syncrepl" --> AGLD["arc-agent-openldap"]
+    APP -- "API / événements" --> AGAP["agent applicatif"]
+    RH -- "API / fichiers" --> AGRH["agent de référentiel"]
 
-    FB --> RAWAD[["iam.raw.activedirectory"]]
-    FB --> RAWSL[["iam.raw.syslog"]]
-    BR --> RAWAPP[["iam.raw.{sourceId}"]]
-    COL --> RAWENTRA[["iam.raw.entra"]]
-
-    RAWAD --> SP
-    RAWSL --> SP
-    RAWAPP --> SP
-    RAWENTRA --> SP
-
-    SP["Adaptateur de sources brutes<br/>(arc-consolidator : normalisation)"]
-
-    SP --> TI[["arc.sync.identity"]]
-    SP --> TE[["arc.sync.entitlement"]]
-    SP --> TA[["arc.sync.assignment"]]
-    AGT --> TI
-    AGT --> TE
-    AGT --> TA
+    AGAD --> TI[["arc.sync.identity"]]
+    AGAD --> TE[["arc.sync.entitlement"]]
+    AGAD --> TA[["arc.sync.assignment"]]
+    AGLD --> TI
+    AGLD --> TE
+    AGLD --> TA
+    AGAP --> TI
+    AGAP --> TE
+    AGAP --> TA
+    AGRH --> TREF[["arc.ref.{domaine}"]]
 
     TI --> CONS["Référentiel d'état<br/>→ PostgreSQL (état T0)"]
     TE --> CONS
@@ -231,30 +219,33 @@ flowchart LR
     TI --> PUB["arc-publisher (Java)<br/>→ arc.provisioning.*"]
     TE --> PUB
     TA --> PUB
+    TREF --> SVC["Services métiers<br/>→ référentiels locaux"]
 ```
 
-### Deux chemins vers `arc.sync.*`
+### Un seul chemin vers `arc.sync.*`
 
-`arc.sync.*` est le **contrat public** de la plateforme : tout ce qui est en aval (référentiel, `product-manager`, `identity-manager`, `arc-publisher`) ne lit que ces topics. Deux chemins y mènent :
+`arc.sync.*` est le **contrat public** de la plateforme : tout ce qui est en aval (référentiel, `product-manager`, `identity-manager`, `arc-publisher`) ne lit que ces topics. Un seul chemin y mène : **l'agent** du système les publie directement. Un agent est personnalisable : le client peut écrire le sien ou adapter un agent livré, à condition de respecter l'interface Kafka, sans modifier la plateforme (voir [12-agent-openldap.md](12-agent-openldap.md), section 4.5, pour un exemple complet de contrat).
 
-1. **Source brute** (Active Directory via WEF, ISDS via syslog, équipements) : le collecteur publie le format natif sur `iam.raw.{sourceId}` et `arc-consolidator` le traduit.
-2. **Agent conforme** : un agent qui sait produire le modèle commun (c'est le cas de `arc-agent-openldap`) publie directement sur `arc.sync.*`. C'est aussi la voie d'une spécificité client : elle écrit son agent et respecte le contrat, sans modifier la plateforme (voir [12-agent-openldap.md](12-agent-openldap.md), section 4.5, pour un exemple complet de contrat).
+Lorsque le système source n'émet pas d'événement exploitable (Active Directory, équipements syslog), un collecteur peut déposer le format natif sur un **topic technique** `iam.raw.*`. Ce topic appartient à l'agent, qui le lit et le traduit. Il ne fait pas partie du contrat.
 
 ### Responsabilités
 
 | Composant | Responsabilités |
 |---|---|
-| **Fluent Bit** | Écoute des protocoles de collecte (winlog, syslog, http, tail) ; enrichissement technique minimal (tags source / zone / collecteur) ; publication fiable dans `iam.raw.{sourceId}` |
-| **Adaptateur de sources brutes** (`arc-consolidator`) | Consomme `iam.raw.*` ; mapping métier vers le modèle IAM abstrait ; publication des topics normalisés `arc.sync.*`. Un enrichissement (LDAP, CMDB, UO AD) se branche en aval, sur `arc.sync.*` |
-| **Agent conforme** (ex. `arc-agent-openldap`) | Connaît son système, traduit lui-même ses changements dans le modèle commun et publie directement sur `arc.sync.*`, sans passer par un topic brut |
+| **Agent** (`arc-agent-ad`, `arc-agent-openldap`, agents applicatifs ou de référentiel) | Connaît son système ; traduit lui-même ses changements dans le modèle commun et publie sur `arc.sync.*` (ou `arc.ref.*`) ; exécute les ordres de `arc.provisioning.*` qui le concernent |
+| **Collecteur** (Fluent Bit, optionnel) | Transport du format natif vers un topic technique `iam.raw.*` lu par l'agent ; enrichissement technique minimal (zone, collecteur) |
 | **Référentiel d'état** | Consommation de `arc.sync.*` ; consolidation de l'état de référence (T0) dans PostgreSQL |
+| **Services métiers** | Consommation de `arc.sync.*` et `arc.ref.*` ; mise à jour de leur référentiel local |
 | **arc-publisher** | Consommation de `arc.sync.*` ; publication vers `arc.provisioning.*` |
 
-### Justification d'un topic *raw* par source
+Un enrichissement (LDAP, CMDB, unité d'organisation AD) se branche en aval, sur `arc.sync.*`.
 
+### Justification de la traduction dans l'agent
+
+- Pas de composant central à faire évoluer à chaque nouveau système : on ajoute un agent.
 - Rejeu d'une seule source sans impact sur les autres.
-- Schémas bruts propres à chaque source, sans couplage.
-- Isolation des pannes : un collecteur ou un flux en erreur n'affecte pas les autres.
+- Isolation des pannes : un agent en erreur n'affecte pas les autres.
+- Le client garde la maîtrise de son connecteur et de ses secrets.
 
 ---
 
@@ -591,7 +582,7 @@ Le champ `scope` est optionnel et permet de restreindre l'affectation à un pér
 
 ## 9. Payloads simplifiés
 
-Schémas recommandés pour les événements métier du modèle commun (`arc.sync.*`), qu'ils soient produits par `arc-consolidator` ou par un agent conforme. Le champ `operation` qualifie l'action ; `changes` détaille les modifications lors d'un `updated`.
+Schémas recommandés pour les événements métier du modèle commun (`arc.sync.*`), tels que produits par un agent. Le champ `operation` qualifie l'action ; `changes` détaille les modifications lors d'un `updated`.
 
 ### 9.1 Identity
 

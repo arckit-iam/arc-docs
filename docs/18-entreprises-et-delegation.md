@@ -119,8 +119,7 @@ Règles :
 | `arc-auth` | Ajoute le claim `company` au jeton ; applique les groupes de rôles de l'entreprise ; limiteur de tentatives par entreprise et identifiant. Nouveau rôle `ARC_OPERATOR` (section 6). |
 | `product-manager`, `identity-manager` | Colonne `company` sur **toutes** les tables, incluse dans les clés uniques ; filtre systématique par l'entreprise du jeton (discriminant Hibernate `@TenantId`) ; migrations Flyway ; `FeatureGate`. Matricules : séquence par entreprise (section 9). |
 | `arc-publisher` | L'ordre porte `company` ; l'annuaire cible et le routage viennent de l'entreprise ; l'ordre est publié sur le topic des ordres de l'entreprise. |
-| `arc-consolidator` | `company` obligatoire sur chaque événement, **déduite du topic** (jamais de la charge utile) ; clé de partition préfixée par l'entreprise. Un agent conforme qui publie directement sur `arc.sync.*` applique la même règle. |
-| Agents (`arc-agent-ad`, `arc-agent-openldap`) | Paramètre `COMPANY` ; un agent ignore les ordres d'une autre entreprise ou d'un autre annuaire. |
+| Agents (`arc-agent-ad`, `arc-agent-openldap`) | Paramètre `COMPANY` ; un agent ignore les ordres d'une autre entreprise ou d'un autre annuaire. Chaque événement publié sur `arc.sync.*` porte `company`, **déduite du topic** (jamais de la charge utile) ; clé de partition préfixée par l'entreprise. |
 | `arc-console` | Affiche l'entreprise courante ; menus déduits des fonctions actives ; écran **Entreprises** réservé à `ARC_OPERATOR`. |
 | Bus de messages | Attribut `company` (extension CloudEvents) obligatoire ; topics et droits d'accès par entreprise (section 6). |
 | Déploiement | Mode **mono-entreprise** par défaut (`ARC_COMPANIES_ENABLED=false`), identique au comportement actuel. |
@@ -129,7 +128,7 @@ Règles :
 
 - **L'entreprise vient du jeton, jamais de la requête.** Aucun corps, paramètre ou en-tête ne peut la désigner ; le filtre de persistance la lit dans le contexte de sécurité.
 - **Défense en profondeur** : en plus du filtre applicatif, des politiques *row level security* PostgreSQL par entreprise (variable de session positionnée à chaque transaction) rendent une fuite entre entreprises impossible même en cas d'oubli dans une requête.
-- **Messagerie** : topics `iam.raw.<entreprise>.<source>` et `arc.orders.<entreprise>` pour les agents. Chaque entreprise de niveau 2 reçoit des identifiants Kafka dont les **ACL** n'autorisent que ses propres topics. Un routeur de la plateforme les rattache aux flux communs avec l'attribut `company`.
+- **Messagerie** : topics techniques `iam.raw.<entreprise>.<source>` (lus par les agents) et `arc.orders.<entreprise>` pour les agents. Chaque entreprise de niveau 2 reçoit des identifiants Kafka dont les **ACL** n'autorisent que ses propres topics. Un routeur de la plateforme les rattache aux flux communs avec l'attribut `company`.
 - **Rôle opérateur** : `ARC_OPERATOR` administre les entreprises (création, fonctions, suspension) **sans accès aux données d'une entreprise**. Un accès de support aux données exige un jeton dédié, limité dans le temps et journalisé.
 - **Secrets par entreprise** : clés de signature (niveaux 2 et 3), identifiants Kafka, comptes de service des annuaires. Aucun secret n'est partagé entre entreprises.
 - **Tests de non-régression d'isolation** : chaque API testée avec deux entreprises (lecture, écriture, identifiants devinés) et avec un jeton émis pour l'autre.
@@ -206,7 +205,7 @@ Règles :
 
 ### Reste à faire
 
-- Qualification par `company` des ordres et événements (`arc-publisher`, `arc-consolidator`, agents), topics et ACL par entreprise.
+- Qualification par `company` des ordres et événements (`arc-publisher`, agents), topics et ACL par entreprise.
 - Console : menus déduits de `GET /companies/me`, écran **Entreprises**.
 - Niveau 1 : provisioning de la branche d'annuaire et des groupes de rôles.
 - Niveau 2 : résolution multi-émetteurs, livraison d'`arc-auth` et des agents côté entreprise.
