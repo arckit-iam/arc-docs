@@ -67,6 +67,8 @@ flowchart LR
 
 ### Niveau 1 : délégation complète
 
+> **Correspondance avec les modèles proposés** : niveau 1 = **full SaaS**, niveau 2 = **hybride**, niveau 3 = **full on-premise**. Les schémas de chaque modèle, la répartition de l'exploitation, la place des mots de passe dans les agents et le module d'audit sont au document 20.
+
 - Les utilisateurs de l'entreprise n'existent que dans l'annuaire de l'opérateur, **dans une branche dédiée** (`ou=<entreprise>`), avec une administration déléguée limitée à cette branche.
 - `arc-publisher` provisionne dans cet annuaire ; les types de comptes de l'entreprise désignent des branches de **sa** branche uniquement.
 - Les groupes qui donnent les rôles d'ARC (`arc-admins`, `arc-publishers`, `arc-readers`, document 13 § 4) existent par entreprise, dans sa branche.
@@ -76,7 +78,8 @@ flowchart LR
 
 - L'entreprise garde ses annuaires et son authentification. Pour que la plateforme n'ait **jamais besoin de joindre l'annuaire de l'entreprise**, l'entreprise exécute sa propre instance d'`arc-auth` : elle authentifie contre son annuaire et signe des jetons avec **sa clé**.
 - La plateforme déclare dans le registre, par entreprise : l'émetteur (`iss`) et l'URL de son JWKS. Les services acceptent plusieurs émetteurs (résolution de l'émetteur par `iss`, puis validation avec les clés de cet émetteur) et **rejettent** un jeton dont le claim `company` ne correspond pas à l'émetteur déclaré.
-- Les agents tournent chez l'entreprise et se connectent au bus de la plateforme avec des identifiants propres à l'entreprise (section 6).
+- Les agents tournent chez l'entreprise et se connectent au bus de la plateforme avec des identifiants propres à l'entreprise (section 6). Un bus local chez l'entreprise, relié par un pont, est une variante à l'étude (document 20, § 4).
+- Les règles de mots de passe et le stockage des secrets de l'annuaire sont configurés dans les agents et restent dans le réseau de l'entreprise (document 20, § 5).
 
 ### Niveau 3 : autonomie
 
@@ -213,3 +216,4 @@ Règles :
 - Événement `arc.sync.company` pour invalider les caches.
 - *Row level security* PostgreSQL.
 - Lecture seule effective pour le statut `SUSPENDED`.
+- Module d'audit (historique des files dans Kibana) : document 20, § 6.

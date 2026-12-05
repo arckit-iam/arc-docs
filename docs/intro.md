@@ -19,7 +19,7 @@ Deux familles de consommateurs sont adressées :
 |---|---|
 | `docs/00-modele-abstrait.md` | **Fondations** : modèle générique Identity / Entitlement / Assignment |
 | `docs/01-contexte-objectifs.md` | Contexte métier, parties prenantes, périmètre |
-| `docs/01-iam-platform-functional-spec.md` | SpÃ©cification fonctionnelle de la plateforme |
+| `docs/01-iam-platform-functional-spec.md` | Spécification fonctionnelle de la plateforme |
 | `docs/02-architecture-globale.md` | Vue d'ensemble, schéma de flux, composants |
 | `docs/03-collecte-ad.md` | Mécanismes de collecte des logs AD (WEF, Winlogbeat, DirSync) |
 | `docs/04-traitement-detection.md` | Pipeline de traitement, normalisation, détection des événements métier |
@@ -28,10 +28,11 @@ Deux familles de consommateurs sont adressées :
 | `docs/11-adapter-sources.md` | **Extensibilité** : AD Adapter, App Adapter (webhook/CDC/polling), LDAP Adapter |
 | `docs/16-identite-visuelle.md` | **Marque** : symbole ∅ construit avec un « A », palette, signature, déclinaisons, règles d'usage |
 | `docs/17-guides-par-persona.md` | **Guides** : un parcours par profil (administrateur, gestionnaire, responsable de produits, lecture seule), vocabulaire |
-| `docs/18-entreprises-et-delegation.md` | **Multi-entreprise** *(proposition)* : notion d'entreprise, trois niveaux de délégation, fonctions activables par entreprise, isolation |
+| `docs/18-entreprises-et-delegation.md` | **Multi-entreprise** *(en partie implémenté)* : notion d'entreprise, trois niveaux de délégation, fonctions activables par entreprise, isolation |
 | `docs/19-licence-eupl.md` | **Licence** : ce que permet l'EUPL-1.2, cas du SaaS, comparaison avec l'AGPL, choix retenu |
+| `docs/20-modeles-de-deploiement.md` | **Modèles de déploiement** : full SaaS, hybride, full on-premise, schémas, mots de passe dans les agents, module d'audit Kibana |
 
-> Documents prÃ©vus, pas encore rÃ©digÃ©s : synchronisation Ã©vÃ©nementielle (pattern Outbox, idempotence, replay), comparatif technologique du broker, sÃ©curitÃ© de l'architecture, roadmap (Entra ID, MFA, UEBA).
+> Documents prévus, pas encore rédigés : synchronisation événementielle (pattern Outbox, idempotence, replay), comparatif technologique du broker, sécurité de l'architecture.
 
 ---
 
