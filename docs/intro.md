@@ -28,6 +28,7 @@ Deux familles de consommateurs sont adressées :
 | `docs/11-adapter-sources.md` | **Extensibilité** : AD Adapter, App Adapter (webhook/CDC/polling), LDAP Adapter |
 | `docs/16-identite-visuelle.md` | **Marque** : symbole ∅ construit avec un « A », palette, signature, déclinaisons, règles d'usage |
 | `docs/17-guides-par-persona.md` | **Guides** : un parcours par profil (administrateur, gestionnaire, responsable de produits, lecture seule), vocabulaire |
+| `docs/18-entreprises-et-delegation.md` | **Multi-entreprise** *(proposition)* : notion d'entreprise, trois niveaux de délégation, fonctions activables par entreprise, isolation |
 
 > Documents prÃ©vus, pas encore rÃ©digÃ©s : synchronisation Ã©vÃ©nementielle (pattern Outbox, idempotence, replay), comparatif technologique du broker, sÃ©curitÃ© de l'architecture, roadmap (Entra ID, MFA, UEBA).
 
