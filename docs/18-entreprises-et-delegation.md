@@ -1,6 +1,6 @@
 # 18 — Entreprises, niveaux de délégation et fonctions activables
 
-> **Statut : proposition de conception, non implémentée.** Elle prolonge les documents 13 (authentification), 14 (comptes et console) et 15 (droits). Aujourd'hui, un déploiement sert **une seule organisation** : il n'existe ni notion d'entreprise, ni cloisonnement entre clients, ni activation de fonctions au cas par cas. Les points à trancher sont listés en section 9.
+> **Statut : conception, implémentée en partie.** Le registre, le claim `company`, le cloisonnement des données et le contrôle des fonctions (`FeatureGate`) sont en place ; le reste est listé en section 11. Ce document prolonge les documents 13 (authentification), 14 (comptes et console) et 15 (droits). Les points à trancher sont listés en section 9.
 
 ## 1. Constat et objectifs
 
@@ -164,7 +164,7 @@ Règles :
 
 | Sujet | Options | Recommandation |
 |---|---|---|
-| Où vit le registre | Nouveau service `company-manager` ; module d'`identity-manager` | Nouveau service, car `product-manager` et `identity-manager` en dépendent à égalité |
+| Où vit le registre | Nouveau service ; module d'`identity-manager` | **Retenu** : nouveau service `arc-companies`, car `product-manager` et `identity-manager` en dépendent à égalité |
 | Annuaire du niveau 1 | Une branche par entreprise dans un annuaire ; un annuaire par entreprise | Une branche par entreprise, plus simple ; un annuaire dédié si une entreprise l'exige |
 | Unicité des identifiants (niveau 1) | Séquence globale ; préfixe par entreprise | Séquence globale pour les matricules, afin d'éviter toute collision dans l'annuaire commun |
 | Matricules (niveaux 2 et 3) | Séquence par entreprise ; globale | Par entreprise |
@@ -179,3 +179,37 @@ Règles :
 2. **Fonctions** : `FeatureGate`, catalogue de fonctions, menus de la console, écran **Entreprises**.
 3. **Niveau 2** : résolution multi-émetteurs, ACL par entreprise, livraison d'`arc-auth` et des agents côté entreprise.
 4. **Niveau 1** : provisioning automatisé de la branche d'annuaire et des groupes de rôles, administration déléguée.
+
+## 11. État d'implémentation
+
+### Réalisé
+
+| Élément | Réalisation |
+|---|---|
+| Registre | Service `arc-companies` : entreprises, niveau, statut, fonctions activées. `GET /companies/me` (tout appelant authentifié) ; administration réservée à `ARC_OPERATOR`, avec journal d'audit. Entreprise `default` créée par la migration initiale (niveau 3, `ACTIVE`, toutes fonctions). |
+| Fonctions | Catalogue de 10 fonctions avec dépendances (section 4). Création : l'ensemble est complété de ses dépendances. Désactiver une fonction requise : refus (409). `ARCHIVED` est final. Désactiver n'efface aucune donnée. |
+| Jeton | `POST /token` accepte `company` ; le claim `company` est signé dans le jeton. Sans valeur : `default`. Rôle `ARC_OPERATOR` attribué par `ARC_AUTH_ROLE_OPERATOR_GROUP` (désactivé si vide). |
+| Cloisonnement | `identity-manager` et `product-manager` : colonne `company` sur toutes les tables, clés uniques incluses, filtre Hibernate `@TenantId` alimenté par le jeton (migrations Flyway V9 et V8). Aucun corps ni paramètre ne peut désigner l'entreprise. |
+| `FeatureGate` | Annotation `@RequiresFeature` et intercepteur dans `identity-manager` et `product-manager` : `403 FEATURE_DISABLED` si la fonction est désactivée, `503 FEATURES_UNAVAILABLE` si le registre est injoignable sans valeur en cache (refus par défaut). |
+| Quotas | Rattachés à la fonction `products`. |
+
+### Configuration côté services
+
+| Propriété | Rôle |
+|---|---|
+| `arc.companies.registry-url` | URL du registre. Absente : fonctions lues dans la configuration locale (mode mono-entreprise). |
+| `arc.companies.cache-ttl` | Durée du cache des fonctions (`PT1M` par défaut). Une valeur périmée est conservée si le registre ne répond pas, avec nouvelle tentative après 10 s. |
+| `arc.features.disabled` | Liste de fonctions désactivées en configuration locale. |
+
+### Reste à faire
+
+- Qualification par `company` des ordres et événements (`arc-publisher`, `arc-consolidator`, agents), topics et ACL par entreprise.
+- Console : menus déduits de `GET /companies/me`, écran **Entreprises**.
+- Niveau 1 : provisioning de la branche d'annuaire et des groupes de rôles.
+- Niveau 2 : résolution multi-émetteurs, livraison d'`arc-auth` et des agents côté entreprise.
+- Matricules : séquence par entreprise.
+- Jeton de service pour le contrôle des fonctions hors requête HTTP.
+- Modèles de fonctions par niveau et par offre.
+- Événement `arc.sync.company` pour invalider les caches.
+- *Row level security* PostgreSQL.
+- Lecture seule effective pour le statut `SUSPENDED`.
