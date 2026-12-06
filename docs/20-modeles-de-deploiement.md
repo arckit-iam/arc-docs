@@ -31,7 +31,7 @@ flowchart LR
     U["Utilisateurs du client"] --> CONSOLE
     subgraph ARC["Hébergé par Arckit"]
         direction LR
-        CONSOLE["arc-console"] --> MGR["identity-manager<br/>product-manager"]
+        CONSOLE["arc-console"] --> MGR["person-manager<br/>product-manager"]
         MGR --- REG["arc-companies<br/>(registre)"]
         AUTH["arc-auth"] --- DIR[("Annuaire Arckit<br/>une branche par client")]
         MGR -- "ordres" --> BUS{{"Bus de messages"}}
@@ -49,7 +49,7 @@ Les comptes du client sont créés dans une branche dédiée de l'annuaire d'Arc
 flowchart LR
     subgraph CLIENT["Chez le client : tout est installé et exploité par le client"]
         direction LR
-        CONSOLE["arc-console"] --> MGR["identity-manager<br/>product-manager"]
+        CONSOLE["arc-console"] --> MGR["person-manager<br/>product-manager"]
         MGR --- REG["arc-companies"]
         AUTH["arc-auth"] --- DIR[("Annuaires du client<br/>AD, OpenLDAP")]
         MGR -- "ordres" --> BUS{{"Bus de messages"}}
@@ -78,7 +78,7 @@ flowchart LR
     subgraph ARC["Hébergé par Arckit"]
         direction TB
         BUS{{"Bus de messages<br/>ACL par client"}}
-        CONSOLE["arc-console"] --> MGR["identity-manager<br/>product-manager"]
+        CONSOLE["arc-console"] --> MGR["person-manager<br/>product-manager"]
         MGR -- "ordres" --> BUS
         BUS --> MGR
         REG["arc-companies"] --- MGR
@@ -107,7 +107,7 @@ flowchart LR
     subgraph ARC["Hébergé par Arckit"]
         direction TB
         BUS{{"Bus de messages"}}
-        MGR["identity-manager<br/>product-manager<br/>arc-console"]
+        MGR["person-manager<br/>product-manager<br/>arc-console"]
         MGR <--> BUS
     end
     PONT -- "connexion sortante, TLS" --> BUS
@@ -193,7 +193,7 @@ En on-premise, le client installe lui-même le module d'audit s'il le souhaite.
 
 | Composant | Full SaaS | Hybride | Full on-premise |
 |---|---|---|---|
-| Console, `identity-manager`, `product-manager`, `arc-companies` | Arckit | Arckit | Client |
+| Console, `person-manager`, `product-manager`, `arc-companies` | Arckit | Arckit | Client |
 | `arc-publisher` | Arckit | Arckit | Client |
 | Bus de messages | Arckit | Arckit (A) ou client + Arckit (B) | Client |
 | Annuaires des comptes | Arckit | **Client** | Client |

@@ -32,7 +32,7 @@ flowchart LR
     ORD --> AGLD
     ORD --> AGAP
 
-    BUS --> SVC["Services métiers<br/>(identity-manager, product-manager, …)"]
+    BUS --> SVC["Services métiers<br/>(person-manager, product-manager, …)"]
     SVC --> LOC[("Référentiels locaux")]
 ```
 
@@ -43,7 +43,7 @@ L'agent est déployé **près de son système**, avec ses propres secrets et ses
 La plateforme sépare nettement les rôles :
 
 - **Les agents** écrivent les faits sur le bus : ce qui a changé dans leur système.
-- **Les services métiers** (`identity-manager`, `product-manager`, et demain les services de contrats, d'achats...) **lisent** ces topics et mettent à jour leur **référentiel local**. C'est déjà le cas des comptes : `identity-manager` découvre les comptes à partir de `arc.sync.identity`.
+- **Les services métiers** (`person-manager`, `product-manager`, et demain les services de contrats, d'achats...) **lisent** ces topics et mettent à jour leur **référentiel local**. C'est déjà le cas des comptes : `person-manager` découvre les comptes à partir de `arc.sync.identity`.
 - **Le bus** garde l'historique des faits ; l'état courant de chaque service est une projection reconstructible.
 
 Aucun service n'interroge directement un système source : il passe par l'agent et par le bus.

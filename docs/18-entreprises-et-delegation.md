@@ -43,7 +43,7 @@ Les types de comptes, de contrats et le catalogue d'annuaires sont aujourd'hui p
 flowchart LR
     subgraph OP["Plateforme de l'opérateur"]
         PM[product-manager]
-        IM[identity-manager]
+        IM[person-manager]
         PUB[arc-publisher]
         REG[Registre des entreprises]
     end
@@ -106,7 +106,7 @@ Le registre porte, pour chaque entreprise, la liste des **fonctions** actives. U
 Règles :
 
 - Activer une fonction **active ses dépendances** ; en désactiver une qui est requise par une autre fonction active est refusé.
-- **Exemple « produits et profils seulement »** : `features = [products]`. Les routes `/accounts` (comptes techniques), `/identities`, `/teams`, `/roles`, `/activities` répondent `403` avec le code `FEATURE_DISABLED` ; la console masque les menus correspondants ; aucun traitement de découverte n'est exécuté.
+- **Exemple « produits et profils seulement »** : `features = [products]`. Les routes `/accounts` (comptes techniques), `/persons`, `/teams`, `/roles`, `/activities` répondent `403` avec le code `FEATURE_DISABLED` ; la console masque les menus correspondants ; aucun traitement de découverte n'est exécuté.
 - **Désactiver n'efface rien** : les données déjà créées sont conservées mais inaccessibles ; les ordres déjà émis suivent leur cours. Réactiver rend l'ensemble.
 - Les **valeurs par défaut** à la création d'une entreprise sont définies par niveau et par offre commerciale, dans le registre (modèles de fonctions), pas dans le code.
 - Les décisions de fonction sont **prises côté serveur** par chaque service (un composant commun `FeatureGate` placé devant les contrôleurs). La console ne fait que refléter l'état (`GET /companies/me`).
@@ -117,7 +117,7 @@ Règles :
 |---|---|
 | **Registre des entreprises** (nouveau) | Source de vérité des entreprises, de leurs fonctions, annuaires, types et émetteurs de jetons. Les autres services le lisent (cache court, invalidation par un événement `arc.sync.company`). |
 | `arc-auth` | Ajoute le claim `company` au jeton ; applique les groupes de rôles de l'entreprise ; limiteur de tentatives par entreprise et identifiant. Nouveau rôle `ARC_OPERATOR` (section 6). |
-| `product-manager`, `identity-manager` | Colonne `company` sur **toutes** les tables, incluse dans les clés uniques ; filtre systématique par l'entreprise du jeton (discriminant Hibernate `@TenantId`) ; migrations Flyway ; `FeatureGate`. Matricules : séquence par entreprise (section 9). |
+| `product-manager`, `person-manager` | Colonne `company` sur **toutes** les tables, incluse dans les clés uniques ; filtre systématique par l'entreprise du jeton (discriminant Hibernate `@TenantId`) ; migrations Flyway ; `FeatureGate`. Matricules : séquence par entreprise (section 9). |
 | `arc-publisher` | L'ordre porte `company` ; l'annuaire cible et le routage viennent de l'entreprise ; l'ordre est publié sur le topic des ordres de l'entreprise. |
 | Agents (`arc-agent-ad`, `arc-agent-openldap`) | Paramètre `COMPANY` ; un agent ignore les ordres d'une autre entreprise ou d'un autre annuaire. Chaque événement publié sur `arc.sync.*` porte `company`, **déduite du topic** (jamais de la charge utile) ; clé de partition préfixée par l'entreprise. |
 | `arc-console` | Affiche l'entreprise courante ; menus déduits des fonctions actives ; écran **Entreprises** réservé à `ARC_OPERATOR`. |
@@ -166,7 +166,7 @@ Règles :
 
 | Sujet | Options | Recommandation |
 |---|---|---|
-| Où vit le registre | Nouveau service ; module d'`identity-manager` | **Retenu** : nouveau service `arc-companies`, car `product-manager` et `identity-manager` en dépendent à égalité |
+| Où vit le registre | Nouveau service ; module d'`person-manager` | **Retenu** : nouveau service `arc-companies`, car `product-manager` et `person-manager` en dépendent à égalité |
 | Annuaire du niveau 1 | Une branche par entreprise dans un annuaire ; un annuaire par entreprise | Une branche par entreprise, plus simple ; un annuaire dédié si une entreprise l'exige |
 | Unicité des identifiants (niveau 1) | Séquence globale ; préfixe par entreprise | Séquence globale pour les matricules, afin d'éviter toute collision dans l'annuaire commun |
 | Matricules (niveaux 2 et 3) | Séquence par entreprise ; globale | Par entreprise |
@@ -177,7 +177,7 @@ Règles :
 
 ## 10. Plan de mise en œuvre
 
-1. **Fondations** : registre, claim `company`, colonne `company` et filtre sur `product-manager` et `identity-manager`, événements et ordres qualifiés, tests d'isolation.
+1. **Fondations** : registre, claim `company`, colonne `company` et filtre sur `product-manager` et `person-manager`, événements et ordres qualifiés, tests d'isolation.
 2. **Fonctions** : `FeatureGate`, catalogue de fonctions, menus de la console, écran **Entreprises**.
 3. **Niveau 2** : résolution multi-émetteurs, ACL par entreprise, livraison d'`arc-auth` et des agents côté entreprise.
 4. **Niveau 1** : provisioning automatisé de la branche d'annuaire et des groupes de rôles, administration déléguée.
@@ -191,8 +191,8 @@ Règles :
 | Registre | Service `arc-companies` : entreprises, niveau, statut, fonctions activées. `GET /companies/me` (tout appelant authentifié) ; administration réservée à `ARC_OPERATOR`, avec journal d'audit. Entreprise `default` créée par la migration initiale (niveau 3, `ACTIVE`, toutes fonctions). |
 | Fonctions | Catalogue de 10 fonctions avec dépendances (section 4). Création : l'ensemble est complété de ses dépendances. Désactiver une fonction requise : refus (409). `ARCHIVED` est final. Désactiver n'efface aucune donnée. |
 | Jeton | `POST /token` accepte `company` ; le claim `company` est signé dans le jeton. Sans valeur : `default`. Rôle `ARC_OPERATOR` attribué par `ARC_AUTH_ROLE_OPERATOR_GROUP` (désactivé si vide). |
-| Cloisonnement | `identity-manager` et `product-manager` : colonne `company` sur toutes les tables, clés uniques incluses, filtre Hibernate `@TenantId` alimenté par le jeton (migrations Flyway V9 et V8). Aucun corps ni paramètre ne peut désigner l'entreprise. |
-| `FeatureGate` | Annotation `@RequiresFeature` et intercepteur dans `identity-manager` et `product-manager` : `403 FEATURE_DISABLED` si la fonction est désactivée, `503 FEATURES_UNAVAILABLE` si le registre est injoignable sans valeur en cache (refus par défaut). |
+| Cloisonnement | `person-manager` et `product-manager` : colonne `company` sur toutes les tables, clés uniques incluses, filtre Hibernate `@TenantId` alimenté par le jeton (migrations Flyway V9 et V8). Aucun corps ni paramètre ne peut désigner l'entreprise. |
+| `FeatureGate` | Annotation `@RequiresFeature` et intercepteur dans `person-manager` et `product-manager` : `403 FEATURE_DISABLED` si la fonction est désactivée, `503 FEATURES_UNAVAILABLE` si le registre est injoignable sans valeur en cache (refus par défaut). |
 | Quotas | Rattachés à la fonction `products`. |
 
 ### Configuration côté services

@@ -1,12 +1,19 @@
-# 14 — Comptes, identités et console web (`product-manager`, `identity-manager`, `arc-console`)
+# 14 — Comptes, identités et console web (`product-manager`, `person-manager`, `arc-console`)
 
 > **Statut : implémenté et validé en démonstration** (`demo/docker-compose.yml`). Ce document décrit la gestion des comptes rattachés aux produits et aux identités humaines, ainsi que la console web.
+
+## 0. Vocabulaire : identité, personne, produit
+
+- Une **identité** est ce qui possède des comptes et reçoit des droits. La notion est générique ; sa nature est **personne** ou **produit**.
+- Une **personne** est identifiée par son **matricule**. Elle est gérée par `person-manager`. Le service ne distingue pas le collaborateur du prestataire : c'est son **contrat** (employé, prestataire, stagiaire...) qui porte le lien juridique.
+- Un **produit** est une application ou un service. Il est géré par `product-manager` et possède des comptes applicatifs (`NON_USER`).
+- Les topics `arc.sync.*` gardent leurs noms génériques : `arc.sync.identity` transporte le **compte observé** dans une source, quelle que soit l'identité à laquelle il se rattache.
 
 ## 1. Objectifs
 
 - Gérer les **profils** (équivalents de groupes) d'un produit.
 - Gérer les **comptes non utilisateurs** (comptes de service) rattachés à un **produit** : service `product-manager`.
-- Gérer les **identités humaines** et leurs **comptes utilisateurs** : service distinct `identity-manager`.
+- Gérer les **personnes** (identités humaines) et leurs **comptes utilisateurs** : service distinct `person-manager`.
 - Définir les **types de compte** par la configuration du déploiement, sans modifier le code ni le schéma SQL.
 - Alimenter les comptes de deux façons : **création par l'API ou l'interface** (avec ordre de provisioning) et **découverte** à partir de l'annuaire collecté.
 
@@ -17,7 +24,7 @@ Les types sont déclarés dans la configuration (variables d'environnement, ou v
 | Propriété | Rôle |
 |---|---|
 | `name` | Nom du type (`service-account`, `employee`, ...) |
-| `kind` | `NON_USER` (`product-manager`) ou `USER` (`identity-manager`) |
+| `kind` | `NON_USER` (`product-manager`) ou `USER` (`person-manager`) |
 | `pattern` | Expression régulière qui reconnaît un identifiant de compte ; le groupe nommé `product` (comptes non utilisateurs) ou `identity` (comptes utilisateurs) désigne le produit ou l'identité à corréler |
 | `metadata` | Champs de métadonnées autorisés : `name`, `type` (`STRING`, ...), `required` |
 
@@ -34,12 +41,12 @@ ARC_ACCOUNTS_TYPES_0_METADATA_0_REQUIRED=false
 
 Les métadonnées sont stockées en **JSONB** dans PostgreSQL : ajouter un champ ne nécessite aucune migration.
 
-### Comptes utilisateurs, matricules et contrats (`identity-manager`)
+### Comptes utilisateurs, matricules et contrats (`person-manager`)
 
 - Le **matricule** est généré à la création d'une identité : `I<DDDDDD>` (séquence PostgreSQL). Il n'est pas saisi.
 - Deux types de comptes utilisateurs sont configurés : `standard` (`I<DDDDDD>`, même valeur que le matricule) et `admin` (`A<DDDDDD>`, corrélé à l'identité `I<DDDDDD>` de même numéro).
 - Deux gabarits optionnels par type : `identityTemplate` (matricule déduit des groupes capturés, ex. `I{number}`) et `identifierTemplate` (identifiant généré si le compte est créé pour une identité sans identifiant, ex. `A{number}`).
-- Une identité porte des **contrats** dont les types (prestataire, RH, stagiaire...) et les métadonnées sont configurables (`ARC_CONTRACTS_TYPES_<n>_*`).
+- Une identité porte des **contrats** dont les types (prestataire, RH, stagiaire...) et les métadonnées sont configurables (`ARC_CONTRACTS_TYPES_<n>_*`). Chaque contrat a un identifiant métier `(source, référence)` unique par entreprise et deux contrats du même type ne se chevauchent pas (document 15, §3 point 9).
 
 ### Périmètre des profils (TIER0, TIER1, TIER2)
 
@@ -52,10 +59,10 @@ Annuaire --> agent (arc-agent-ad, arc-agent-openldap...) --> arc.sync.identity
                                                                           |
                                       +-----------------------------------+
                                       v                                   v
-                              product-manager                     identity-manager
+                              product-manager                     person-manager
                        (type NON_USER reconnu par motif)   (type USER reconnu par motif)
 
-Console / API --POST /accounts--> product-manager | identity-manager --ordre--> arc.orders (Kafka) | POST /orders (API) --> arc-publisher
+Console / API --POST /accounts--> product-manager | person-manager --ordre--> arc.orders (Kafka) | POST /orders (API) --> arc-publisher
 ```
 
 Chaque agent (`arc-agent-ad`, `arc-agent-openldap`...) traduit lui-même les changements de son système et publie directement sur `arc.sync.*`. Les managers ne lisent que `arc.sync.*`.
@@ -78,12 +85,13 @@ Les agents relevant tout changement de leur système, une modification faite dir
 
 #### Vue « Écarts »
 
-`identity-manager` consomme `arc.sync.entitlement` et `arc.sync.assignment` (si `ARC_DISCOVERY_ENABLED=true`) et conserve l'état observé de l'annuaire (tables de la migration `V10`). `GET /drifts` (lecture : `ARC_READER`, `ARC_PUBLISHER`, `ARC_ADMIN`) compare cet état aux rôles et aux droits effectifs et renvoie les écarts, du plus récent au plus ancien ; la console les affiche dans **Habilitations > Écarts**.
+`person-manager` consomme `arc.sync.entitlement` et `arc.sync.assignment` (si `ARC_DISCOVERY_ENABLED=true`) et conserve l'état observé de l'annuaire (tables de la migration `V10`). `GET /drifts` (lecture : `ARC_READER`, `ARC_PUBLISHER`, `ARC_ADMIN`) compare cet état aux rôles et aux droits effectifs et renvoie les écarts, du plus récent au plus ancien ; la console les affiche dans **Habilitations > Écarts**.
 
 Règles :
 
 - seuls les événements d'origine inconnue ou `external` comptent ; les écritures d'ARC (`arc-agent`) et les rattrapages (`catch-up`, `reconcile`) ne sont pas des écarts ;
-- le calcul est fait à chaque requête, sans stockage des écarts (seul le traitement d'un groupe orphelin, décrit ci-dessous, est mémorisé).
+- le calcul est fait à chaque requête, sans stockage des écarts (seuls sont mémorisés le traitement d'un groupe orphelin, décrit ci-dessous, et les exceptions acceptées) ;
+- un écart d'appartenance se **retire**, s'**accepte en exception** (motif obligatoire) ou se **régularise** par une demande de droit (document 15, §5.5).
 
 #### Traiter un groupe orphelin
 
@@ -92,14 +100,14 @@ Un groupe créé hors ARC et référencé par aucun rôle (écart `UNMANAGED_ENT
 - **Rattacher à un produit** : le groupe devient un **profil adopté** du produit choisi (périmètre au choix, annuaire = système du groupe). `product-manager` l'enregistre par `POST /products/{produit}/profiles/adopt` (`ARC_ADMIN` ou `ARC_PUBLISHER`), **sans ordre de création** : le groupe existe déjà. Un profil adopté consomme le quota de groupes du produit, n'a pas de dates, et sa suppression le détache du produit sans supprimer le groupe de l'annuaire ;
 - **Entité transverse** : le groupe est déclaré propre à l'entreprise, sans produit.
 
-Dans les deux cas `identity-manager` retient la décision (`PUT /entitlements/treatment`, migration `V11`) et le groupe n'est plus un écart. `DELETE /entitlements/treatment?system=&name=` l'annule : le groupe redevient un écart, le profil déjà créé sur le produit reste en place. `GET /entitlements` liste les groupes observés (hors supprimés) avec leur traitement.
+Dans les deux cas `person-manager` retient la décision (`PUT /entitlements/treatment`, migration `V11`) et le groupe n'est plus un écart. `DELETE /entitlements/treatment?system=&name=` l'annule : le groupe redevient un écart, le profil déjà créé sur le produit reste en place. `GET /entitlements` liste les groupes observés (hors supprimés) avec leur traitement.
 
 L'administrateur peut, dans la même fenêtre ou plus tard depuis la liste « Groupes traités », **créer un rôle** qui délivre ce groupe : la modale de rôle s'ouvre préremplie (nom déduit du groupe, périmètre du profil, habilitation du groupe). Les groupes observés sont aussi proposés dans le sélecteur d'habilitations d'un rôle.
 
 Limites :
 
 - un groupe est rapproché d'un entitlement de rôle par son **nom** (sans tenir compte de la casse), pas par système ;
-- le rattachement à un produit se fait en deux appels (`product-manager` puis `identity-manager`) orchestrés par la console, sans transaction commune : ils sont idempotents, il suffit de relancer le traitement en cas d'échec entre les deux ;
+- le rattachement à un produit se fait en deux appels (`product-manager` puis `person-manager`) orchestrés par la console, sans transaction commune : ils sont idempotents, il suffit de relancer le traitement en cas d'échec entre les deux ;
 - seuls les groupes observés depuis l'activation de la découverte sont connus ;
 - l'agent AD ne renseigne pas `origin` : toute modification relevée dans AD apparaît avec une origine inconnue ;
 - un membre AD est un DN alors qu'un compte est identifié par `sAMAccountName` : le rapprochement se fait sur le nom, le nom affiché ou la première valeur du DN, et reste imparfait.
@@ -111,20 +119,20 @@ Un déploiement peut alimenter **plusieurs annuaires** (Active Directory, OpenLD
 - **Catalogue** : `arc.directories.targets[n].{id,label,type}` (variables `ARC_DIRECTORIES_TARGETS_0_ID=ad://AD01`, `..._0_LABEL`, `..._0_TYPE`). Le type (`AD`, `LDAP`, `SCIM`, `OTHER`) se déduit du schéma de l'identifiant (`ad://`, `ldap://`, `scim://`) s'il est omis. L'annuaire désigné par `ARC_PUBLISHER_TARGET_SYSTEM` existe toujours et reste l'**annuaire par défaut**. Lecture : `GET /directories` (`id`, `label`, `type`, `primary`) sur les deux managers.
 - **Compte** : un type de compte peut désigner un annuaire (`arc.accounts.types[n].directory`, `ARC_ACCOUNTS_TYPES_0_DIRECTORY`) ; sans valeur, le compte va dans l'annuaire par défaut. L'annuaire est figé sur le compte à sa création (champ `directory`, migration `V6`) et sert de cible à tous ses ordres. Un identifiant restant unique, une même personne présente dans deux annuaires reçoit **deux comptes de deux types** différents.
 - **Profil** (`product-manager`) : le profil porte son annuaire (`directory`, vide = défaut ; un annuaire inconnu est refusé par `400`) ; l'ordre de création du groupe lui est adressé.
-- **Droits utilisateurs** (`identity-manager`) : un type de compte qui désigne un annuaire ne reçoit que les entitlements de cet annuaire ; un rôle dont aucun entitlement n'est délivrable dans cet annuaire est refusé. Un type sans annuaire explicite accepte tous les entitlements (compatibilité).
+- **Droits utilisateurs** (`person-manager`) : un type de compte qui désigne un annuaire ne reçoit que les entitlements de cet annuaire ; un rôle dont aucun entitlement n'est délivrable dans cet annuaire est refusé. Un type sans annuaire explicite accepte tous les entitlements (compatibilité).
 - **Agents** : une instance par annuaire (`TARGET_SYSTEM`), qui ignore les ordres destinés à un autre. Il n'existe pas encore d'agent SCIM.
 
 ### Équipes
 
-`identity-manager` tient un **référentiel d'équipes** (donnée de référence, aucun ordre vers l'annuaire) : nom (`[a-z0-9][a-z0-9._-]{0,99}`, non modifiable), description, équipe parente facultative, **responsables** et **membres** (matricules d'identités existantes). Une identité peut appartenir à plusieurs équipes ; les cycles sont refusés, une équipe qui a des sous-équipes ne se supprime pas.
+`person-manager` tient un **référentiel d'équipes** (donnée de référence, aucun ordre vers l'annuaire) : nom (`[a-z0-9][a-z0-9._-]{0,99}`, non modifiable), description, équipe parente facultative, **responsables** et **membres** (matricules d'identités existantes). Une identité peut appartenir à plusieurs équipes ; les cycles sont refusés, une équipe qui a des sous-équipes ne se supprime pas.
 
 | Route | Rôle requis |
 |---|---|
-| `GET /teams`, `GET /teams/{nom}`, `GET /identities/{matricule}/teams` | `ARC_READER`, `ARC_PUBLISHER`, `ARC_ADMIN` |
+| `GET /teams`, `GET /teams/{nom}`, `GET /persons/{matricule}/teams` | `ARC_READER`, `ARC_PUBLISHER`, `ARC_ADMIN` |
 | `POST /teams`, `PUT /teams/{nom}`, `DELETE /teams/{nom}` | `ARC_ADMIN` |
 | `PUT` / `DELETE /teams/{nom}/members/{matricule}` et `/managers/{matricule}` (idempotents) | `ARC_ADMIN` |
 
-Le cloisonnement d'un responsable à ses équipes (rôle `ARC_MANAGER`) et les demandes de droits restent à implémenter (document 15, § 5.3 et 5.4).
+Les demandes de droits et le traitement des écarts par un responsable d'équipe sont implémentés (document 15, § 5.5) : `person-manager` reconnaît l'appelant et les personnes qu'il dirige par `GET /me`. Les groupes `arc-manager-<équipe>`, le claim `teams` et le rôle de jeton `ARC_MANAGER` restent à faire (§ 5.3).
 
 ### Ordres, temporalité et annulation
 
@@ -145,7 +153,7 @@ L'identifiant de l'ordre (UUID) est généré par le manager, ce qui permet de l
 - Ordre de suppression : `executeAt` = lendemain de la date de fin (le compte reste actif tout le jour de fin).
 - `correlationId` : `account:<id>`, `account:<id>:end`, `account:<id>:delete`, `profile:<produit>:<profil>[:end|:delete]`.
 
-**Annulation d'un ordre futur** (compte ou profil, `product-manager` et `identity-manager`) :
+**Annulation d'un ordre futur** (compte ou profil, `product-manager` et `person-manager`) :
 
 | Action | Effet |
 |---|---|
@@ -157,12 +165,12 @@ Routes : `/accounts/{identifiant}/dates`, `/accounts/{identifiant}/cancel-pendin
 
 ## 4. Sécurité
 
-`product-manager` et `identity-manager` valident les jetons d'`arc-auth` comme décrit au document 13 (RS256, JWKS, `aud=arc`, rôles `ARC_READER`, `ARC_PUBLISHER`, `ARC_ADMIN`). Ils appellent `arc-publisher` avec un **compte de service** membre de `arc-publishers`.
+`product-manager` et `person-manager` valident les jetons d'`arc-auth` comme décrit au document 13 (RS256, JWKS, `aud=arc`, rôles `ARC_READER`, `ARC_PUBLISHER`, `ARC_ADMIN`). Ils appellent `arc-publisher` avec un **compte de service** membre de `arc-publishers`.
 
 ## 5. Console web (`arc-console`)
 
 - Formulaire de connexion → `POST /token` d'`arc-auth` (relayé par le serveur de la console). Le jeton est conservé dans le `sessionStorage` du navigateur.
-- Le serveur de la console sert l'interface et relaie, sans état et sans CORS, les appels `/api/pm/*` (`product-manager`) et `/api/im/*` (`identity-manager`) en transmettant l'en-tête `Authorization`.
+- Le serveur de la console sert l'interface et relaie, sans état et sans CORS, les appels `/api/pm/*` (`product-manager`) et `/api/person/*` (`person-manager`) en transmettant l'en-tête `Authorization`.
 - Les rôles du jeton ne servent qu'à afficher ou masquer les actions : **les API restent seules juges des droits**.
 - Comptes et profils affichent leur période de validité (début, fin) et leur statut (création planifiée, actif, expiré) ; les dates se modifient et l'ordre en attente s'annule depuis l'interface.
 - **Accueil** : une tuile par thématique (Collaborateurs, Produits, Organisation, Habilitations, Configuration, Aide) avec les volumes (identités, comptes, produits, rôles, activités) et un lien vers les comptes non corrélés ; le menu de gauche suit le même regroupement. Les vues **Équipes** (liste, fiche avec responsables et membres, création et modification par les administrateurs, équipes d'une identité dans sa fiche) et **Annuaires** (annuaires cibles et annuaire par défaut) sont disponibles ; le choix de l'annuaire d'un profil apparaît à sa création lorsqu'il y en a plusieurs, et une colonne « Annuaire » figure sur les comptes, les profils et les types.
@@ -179,5 +187,5 @@ Routes : `/accounts/{identifiant}/dates`, `/accounts/{identifiant}/cancel-pendin
 | `product-manager` | 8080 |
 | `arc-publisher` | 8081 |
 | `arc-auth` | 8082 |
-| `identity-manager` | 8083 |
+| `person-manager` | 8083 |
 | `arc-console` | 3000 |

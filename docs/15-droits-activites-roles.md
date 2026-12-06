@@ -17,7 +17,7 @@ flowchart LR
     subgraph PM["product-manager : offre"]
         P[Produit] --> G["Entitlement (groupe d'annuaire)"]
     end
-    subgraph IM["identity-manager : demande"]
+    subgraph IM["person-manager : demande"]
         A[Activité] -->|"rôle + type de compte"| R[Rôle]
         R --> E["Référence d'entitlement"]
         I[Identité] -->|assignation| A
@@ -29,17 +29,17 @@ flowchart LR
 | Terme | Définition | Porté par |
 |---|---|---|
 | **Entitlement** (groupe) | Un groupe d'un annuaire cible : système + nom, remonté par les agents sur `arc.sync.entitlement`. C'est ce que la console de `product-manager` appelle aujourd'hui « profil ». | `product-manager` (création), agents (relevé) |
-| **Rôle** | Ensemble cohérent d'entitlements, éventuellement de **plusieurs produits**. Son périmètre (TIER0 à TIER2) est le plus élevé de ses entitlements ; il peut porter en plus un niveau de sensibilité. C'est l'équivalent du « rôle » du document 01. | `identity-manager` **exclusivement** |
-| **Activité** | Fonction métier regroupant des rôles, éventuellement de plusieurs produits, chacun avec le **type de compte** sur lequel il est délivré. | `identity-manager` |
-| **Assignation** | Un sujet (identité ou compte applicatif) reçoit un rôle sur un type de compte, avec des dates facultatives. | `identity-manager` ou `product-manager` selon le sujet |
+| **Rôle** | Ensemble cohérent d'entitlements, éventuellement de **plusieurs produits**. Son périmètre (TIER0 à TIER2) est le plus élevé de ses entitlements ; il peut porter en plus un niveau de sensibilité. C'est l'équivalent du « rôle » du document 01. | `person-manager` **exclusivement** |
+| **Activité** | Fonction métier regroupant des rôles, éventuellement de plusieurs produits, chacun avec le **type de compte** sur lequel il est délivré. | `person-manager` |
+| **Assignation** | Un sujet (identité ou compte applicatif) reçoit un rôle sur un type de compte, avec des dates facultatives. | `person-manager` ou `product-manager` selon le sujet |
 
 Le produit décrit **ce qui existe** (les entitlements, l'offre) ; le rôle et l'activité décrivent **ce que fait une personne** (la demande). Les deux évoluent à des rythmes et par des équipes différentes, ce qui justifie de les garder dans deux services distincts : `product-manager` ne connaît ni rôle ni activité.
 
-Les « profils » actuels de `product-manager` ne changent pas : ce sont des entitlements. Les rôles sont une couche ajoutée au-dessus, entièrement dans `identity-manager`, sans migration ni changement du contrat de `product-manager`. Un rôle peut ne contenir qu'un seul entitlement, mais n'y est pas réduit.
+Les « profils » actuels de `product-manager` ne changent pas : ce sont des entitlements. Les rôles sont une couche ajoutée au-dessus, entièrement dans `person-manager`, sans migration ni changement du contrat de `product-manager`. Un rôle peut ne contenir qu'un seul entitlement, mais n'y est pas réduit.
 
-## 3. Côté identités (`identity-manager`)
+## 3. Côté identités (`person-manager`)
 
-1. Un **rôle** est défini dans `identity-manager` : un nom, une liste d'entitlements choisis parmi ceux relevés sur `arc.sync.entitlement` (tous produits confondus), un périmètre déduit. Une **activité** est une liste de lignes `(rôle, type de compte)`.
+1. Un **rôle** est défini dans `person-manager` : un nom, une liste d'entitlements choisis parmi ceux relevés sur `arc.sync.entitlement` (tous produits confondus), un périmètre déduit. Une **activité** est une liste de lignes `(rôle, type de compte)`.
 2. Assigner une activité à un contrat d'une identité produit des **assignations effectives**, une par couple `(rôle, type de compte)`. Chacune génère un ordre d'ajout aux groupes du rôle sur le compte de l'identité du type demandé.
 3. **Cohérence avec le périmètre** : le périmètre du rôle (le plus élevé de ses entitlements) restreint les types de compte possibles (par exemple TIER0 ⇒ compte `admin` uniquement). La table est portée par la configuration, comme les types de compte. Une ligne d'activité incohérente est refusée à la saisie.
 4. **Dédoublonnage par comptage de références** : si deux activités contiennent le même rôle sur le même type de compte, un seul ordre d'ajout est émis (passage de 0 à 1) et le retrait n'est émis que lorsque plus aucune source ne le porte (passage de 1 à 0). Retirer une activité ne doit jamais révoquer un droit encore justifié par une autre.
@@ -51,10 +51,14 @@ Les « profils » actuels de `product-manager` ne changent pas : ce sont des ent
    - Le type de compte doit exister dans la configuration ; sinon la ligne d'activité est refusée à la saisie, pas à l'exécution.
 8. **Les droits suivent les contrats.** Les activités (et les rôles directs) sont portées par un **contrat** de l'identité, pas par l'identité seule : leurs dates sont bornées par celles du contrat (`startDate` du contrat, retrait le lendemain de sa `endDate`). Une identité peut avoir plusieurs contrats, et ses droits à une date donnée sont **l'union des droits des contrats actifs à cette date** :
    - **Contrats successifs** (l'un se termine, l'autre commence plus tard) : à la fin du premier, ses activités et rôles tombent et les droits qu'ils justifiaient sont retirés (ordres `REMOVE`) ; au début du second, ses propres activités et rôles produisent leurs ordres `ADD`. Entre les deux, l'identité n'a que les droits sans contrat (exceptions `DIRECT`, découverts).
-   - **Contrats en biseau** (chevauchement) : pendant le chevauchement, les droits des deux contrats sont **cumulés**. Un droit présent dans les deux contrats n'est ni dupliqué ni retiré à la fin du premier : le comptage de références (point 4) compte une source par contrat, et le retrait n'est émis que lorsque le dernier contrat qui le porte s'achève.
+   - **Contrats en biseau** (chevauchement de contrats de **types différents**, par exemple un employé qui est aussi prestataire ; deux contrats du même type ne peuvent pas se chevaucher, point 9) : pendant le chevauchement, les droits des deux contrats sont **cumulés**. Un droit présent dans les deux contrats n'est ni dupliqué ni retiré à la fin du premier : le comptage de références (point 4) compte une source par contrat, et le retrait n'est émis que lorsque le dernier contrat qui le porte s'achève.
    - **Contrats contigus** (le second commence le lendemain de la fin du premier) : un droit commun aux deux n'est pas retiré puis recréé ; le calcul se fait sur la frise des dates, pas contrat par contrat, et n'émet que la différence entre deux dates consécutives.
    - Le compte provisionné pour un droit (point 7) suit la même règle : il n'est désactivé que lorsque plus aucun contrat actif n'exige son type.
    - Modifier les dates d'un contrat (prolongation, raccourcissement, annulation) recalcule la frise de l'identité et annule ou replanifie les ordres en attente (`cancel-pending`) ; seule la différence est émise.
+9. **Identifiant métier du contrat.** Un contrat est identifié par le couple `(source, reference)`, unique par entreprise. La `reference` est obligatoire (100 caractères au plus) et fournie par la source (RH, achats...) ; la `source` est facultative. Ni l'une ni l'autre ne change après la création (`400`).
+   - **Prolonger ou raccourcir** un contrat est une **modification du même contrat**, qui garde sa référence ; un **nouveau contrat** reçoit une **nouvelle référence**. Une référence déjà utilisée est refusée (`409`). Les contrats existants à la mise en place ont reçu la référence `CT-<id>`.
+   - **Upsert pour les flux RH** : `PUT /persons/{matricule}/contracts` crée le contrat si le couple est inconnu (`201`), sinon le met à jour (`200`) ; une référence portée par une autre personne est refusée (`409`). `GET /contracts?reference=` retrouve un contrat, dans toutes les sources si `source` est omis.
+   - **Pas de chevauchement entre contrats du même type** pour une même personne (`409`) ; le chevauchement de types différents reste permis (biseau ci-dessus).
 
 ### 3.1 Le rôle porte son type de compte et le cycle de vie du compte
 
@@ -93,7 +97,7 @@ Une activité décrit le travail d'une personne ; une application n'en a pas. Le
 
 Règle de périmètre commune : un compte applicatif ne reçoit un entitlement TIER0 que si son produit est lui-même déclaré TIER0.
 
-**Profil adopté.** Un produit peut aussi porter un groupe qui existait déjà dans l'annuaire : le traitement d'un groupe orphelin (document 14, « Traiter un groupe orphelin ») le rattache à un produit par `POST /products/{produit}/profiles/adopt`. Le profil est marqué `adopted` (migration `V9` de `product-manager`) : aucun ordre de création n'est émis, il consomme le quota de groupes du produit, il n'a pas de dates, et sa suppression le détache sans supprimer le groupe. Un administrateur peut ensuite créer un rôle qui délivre ce groupe ; le rôle reste dans `identity-manager`.
+**Profil adopté.** Un produit peut aussi porter un groupe qui existait déjà dans l'annuaire : le traitement d'un groupe orphelin (document 14, « Traiter un groupe orphelin ») le rattache à un produit par `POST /products/{produit}/profiles/adopt`. Le profil est marqué `adopted` (migration `V9` de `product-manager`) : aucun ordre de création n'est émis, il consomme le quota de groupes du produit, il n'a pas de dates, et sa suppression le détache sans supprimer le groupe. Un administrateur peut ensuite créer un rôle qui délivre ce groupe ; le rôle reste dans `person-manager`.
 
 ### 4.1 Comptes non humains : cycle de vie du produit et quotas (fait)
 
@@ -127,9 +131,9 @@ Limites : le quota de groupes compte les profils du produit (pas de modèle d'ap
 
 ## 5. Droits d'accès à ARC
 
-Proposition : **ARC utilise son propre modèle**. Le produit « ARC » de `product-manager` porte les trois entitlements d'`arc-auth` ; `identity-manager` définit trois **rôles** qui les référencent :
+Proposition : **ARC utilise son propre modèle**. Le produit « ARC » de `product-manager` porte les trois entitlements d'`arc-auth` ; `person-manager` définit trois **rôles** qui les référencent :
 
-| Rôle (`identity-manager`) | Entitlement (produit ARC) | Rôle du jeton (`arc-auth`) |
+| Rôle (`person-manager`) | Entitlement (produit ARC) | Rôle du jeton (`arc-auth`) |
 |---|---|---|
 | `admin` | `arc-admins` | `ARC_ADMIN` |
 | `publisher` | `arc-publishers` | `ARC_PUBLISHER` |
@@ -160,32 +164,32 @@ Un **responsable** voit et manipule **uniquement les produits dont il répond**.
 | Créer ou supprimer un produit, rejouer la corrélation globale | `403` (réservé à `ARC_PUBLISHER` / `ARC_ADMIN`) |
 | Créer un compte | Produit explicite obligatoire, dans son périmètre |
 | Comptes non corrélés | Invisibles |
-| `identity-manager` | Refusé (`403`) |
+| `person-manager` | Refusé (`403`) |
 
 - Cumul avec `ARC_READER` : lecture de tout, écriture limitée à ses produits.
 - **Console** : un responsable seul ne voit que les onglets Produits et Comptes applicatifs ; le produit d'un compte se choisit dans une liste fermée de ses produits.
 
 ### 5.2 Périmètre d'identités (ouvert)
 
-La même notion de responsable est voulue sur un **périmètre d'identités** pour `identity-manager`, sans choix arrêté. Options :
+La même notion de responsable est voulue sur un **périmètre d'identités** pour `person-manager`, sans choix arrêté. Options :
 
 1. **Liste d'identités** portée par le jeton : simple, mais ingérable au-delà de quelques dizaines.
-2. **Critère** : département, type de contrat, unité organisationnelle ; un claim `perimeters` décrit le critère et `identity-manager` filtre. Plus léger, il demande que ces attributs soient fiables dans le référentiel.
+2. **Critère** : département, type de contrat, unité organisationnelle ; un claim `perimeters` décrit le critère et `person-manager` filtre. Plus léger, il demande que ces attributs soient fiables dans le référentiel.
 3. **Hiérarchie** : le responsable hérite des identités de son équipe (manager et subordonnés), au prix d'un référentiel hiérarchique.
 
 Le mécanisme (groupes d'annuaire `arc-perimeter-<critère>` lus par `arc-auth`, jugement dans l'API) serait identique à celui des produits. À trancher avant le codage.
 
 > **Proposition** : le critère est l'**équipe** (option 2, §5.3). Le responsable d'équipe étend ainsi le même mécanisme aux identités.
 
-### 5.3 Persona `ARC_MANAGER` : responsable d'équipe (conception ; modèle d'équipe implémenté, cloisonnement non implémenté)
+### 5.3 Persona `ARC_MANAGER` : responsable d'équipe (conception ; l'état d'implémentation est au §5.5)
 
 Un **responsable d'équipe** voit et manipule **uniquement les identités de ses équipes**, et valide les demandes de ses collaborateurs. Le terme générique est **équipe ou organisation** : un regroupement d'identités, éventuellement hiérarchique (service, direction, entité).
 
-- **Modèle d'équipe** (dans `identity-manager`, **implémenté**, document 14 « Équipes ») : un nom, un parent facultatif, une liste de membres (matricules), une liste de responsables. Une identité peut appartenir à plusieurs équipes. L'appartenance est une **donnée du référentiel**, pas un droit d'accès : elle ne produit aucun ordre vers l'annuaire. Les écritures sont réservées à `ARC_ADMIN`.
+- **Modèle d'équipe** (dans `person-manager`, **implémenté**, document 14 « Équipes ») : un nom, un parent facultatif, une liste de membres (matricules), une liste de responsables. Une identité peut appartenir à plusieurs équipes. L'appartenance est une **donnée du référentiel**, pas un droit d'accès : elle ne produit aucun ordre vers l'annuaire. Les écritures sont réservées à `ARC_ADMIN`.
 - **Groupes** : un groupe d'annuaire par équipe, `arc-manager-<équipe>` (préfixe configurable, comme `ARC_AUTH_ROLE_OWNER_GROUP_PREFIX`). Le membre d'au moins un groupe reçoit le rôle `ARC_MANAGER`.
 - **Jetons** : `arc-auth` ajoute le claim `roles` (`ARC_MANAGER`) et le claim `teams` (liste des équipes, comme `products`).
 - **Périmètre hérité** : un responsable voit aussi les sous-équipes de ses équipes (choix à confirmer, §8 point 8).
-- **`identity-manager`** applique le périmètre :
+- **`person-manager`** applique le périmètre :
 
 | Action | Responsable de l'équipe `Finance` |
 |---|---|
@@ -201,11 +205,11 @@ Un **responsable d'équipe** voit et manipule **uniquement les identités de ses
 - **Console** : l'espace *Organisation → Équipes* liste ses équipes et leurs membres ; les identités hors périmètre ne sont pas listées.
 - C'est le « Responsable métier » du document 01 (§8.1, §8.3), avec pour périmètre une équipe.
 
-### 5.4 Persona `ARC_USER` : collaborateur en libre-service (conception, non implémenté)
+### 5.4 Persona `ARC_USER` : collaborateur en libre-service (conception ; l'état d'implémentation est au §5.5)
 
 Un **collaborateur** accède à **ses propres informations** et peut **demander des droits**. C'est le « Demandeur de droits » du document 01 (§8.1).
 
-- **Rattachement du jeton à l'identité** : le sujet du jeton (`sub`) est l'identifiant d'un compte utilisateur ; `identity-manager` en déduit l'identité par la corrélation des comptes (document 14 §3). Un compte non corrélé n'a pas d'espace personnel. Aucun identifiant d'identité ne circule dans l'URL : l'API se résout à partir du jeton, ce qui interdit de lire un tiers.
+- **Rattachement du jeton à l'identité** : le sujet du jeton (`sub`) est l'identifiant d'un compte utilisateur ; `person-manager` en déduit l'identité par la corrélation des comptes (document 14 §3). Un compte non corrélé n'a pas d'espace personnel. Aucun identifiant d'identité ne circule dans l'URL : l'API se résout à partir du jeton, ce qui interdit de lire un tiers.
 - **Rôle `ARC_USER`** : donné par le groupe `arc-users`. Pour qu'une personne puisse se connecter avec un compte créé par ARC (§1), l'appartenance à `arc-users` est délivrée par un rôle de base inclus dans l'activité d'accueil de chaque contrat, sans validation (les noms exacts sont à fixer à la mise en œuvre).
 - **Catalogue demandable** : seule une activité marquée `requestable` peut être demandée. On demande une **activité**, jamais un rôle : le rôle direct reste l'exception du gestionnaire.
 
@@ -235,6 +239,36 @@ stateDiagram-v2
 - **API (esquisse)** : `GET /me`, `GET /me/rights`, `GET /me/requests`, `POST /me/requests`, `DELETE /me/requests/{id}` pour le collaborateur ; `GET /requests?status=PENDING`, `POST /requests/{id}/approve` et `/reject` pour les valideurs, filtrées par périmètre.
 - **Console** : *Mon espace* (fiche, comptes, droits) et *Mes demandes*; pour un responsable, une liste de demandes à valider.
 
+### 5.5 Demandes, écarts et droits applicatifs : ce qui est implémenté
+
+**Demandes de droits** (`person-manager`, fonction `roles-activities`). Le catalogue demandable est ouvert à tout appelant authentifié (`GET /requestable`) ; `GET /me` donne le matricule rapproché, les équipes dirigées et les personnes dont l'appelant répond.
+
+| Route | Effet |
+|---|---|
+| `POST /requests` | crée une demande de **rôle ou d'activité** (exclusifs), avec motif, dates facultatives et, si besoin, `contractId` |
+| `GET /requests?status=`, `GET /requests/{id}` | demandes visibles : toutes pour un gestionnaire, sinon les siennes et celles de ses personnes |
+| `GET /requests/contracts?employeeId=` | contrats parmi lesquels choisir celui qui porte la demande |
+| `POST /requests/{id}/approval`, `/rejection`, `/cancellation` | valide le niveau en attente, refuse (commentaire obligatoire), retire une demande en attente |
+
+- **Qui demande pour qui** : un gestionnaire ou un administrateur pour n'importe qui, un **responsable d'équipe pour les membres de ses équipes**, chacun **pour lui-même** (la demande passe alors d'abord par son responsable). Le collaborateur demande donc un rôle, et non seulement une activité.
+- **Niveaux de validation** : `TEAM_MANAGER` (un responsable de la personne, à défaut un gestionnaire), `PUBLISHER` (gestionnaire), `ADMIN` (administrateur), selon la sensibilité du rôle. Seul un administrateur valide sa propre demande.
+- **Contrat porteur** : sans `contractId`, la demande est portée par l'unique contrat de la personne, ou par le seul contrat en cours ; sinon `400` liste les contrats possibles.
+- **Effet** : au dernier niveau, l'assignation est créée sur le contrat (§3) ; aucun ordre n'est émis tant que la demande est en attente.
+
+**Écarts traitables** (document 14, « Vue Écarts »). Un écart d'appartenance n'est plus seulement affiché ; il se traite de trois façons :
+
+| Action | Route | Qui |
+|---|---|---|
+| **Retirer** le membre du groupe (ordre de retrait) | `POST /drifts/removal` | gestionnaire, administrateur, ou responsable de la personne |
+| **Accepter en exception**, avec un motif obligatoire (l'écart n'est plus signalé) ; levée par `DELETE /drifts/exception` | `POST /drifts/exception` | gestionnaire, administrateur |
+| **Régulariser** : créer une demande de droit qui justifie l'appartenance (`POST /requests` avec le système, le groupe et le membre de l'écart) ; l'écart indique alors la demande en attente | `POST /requests` | selon les règles des demandes |
+
+`GET /me/drifts` donne à un responsable les écarts des personnes qu'il dirige ; `GET /drifts/exceptions` liste les exceptions acceptées.
+
+**Droits des comptes applicatifs** (`product-manager`). Le responsable d'un produit (ou un gestionnaire) affecte directement à un compte de son produit les profils de ce produit, sans rôle ni activité : `GET` et `POST /accounts/{identifiant}/profiles`, `DELETE /accounts/{identifiant}/profiles/{profil}`. L'affectation est datée (début jamais avant celui du compte) et ses ordres sont annulables ; retirer un profil dont l'ordre d'ajout n'est pas parti l'annule, sinon un retrait du groupe est ordonné.
+
+**Criticité des profils** (`product-manager`). Un profil porte une criticité dans son produit, de `C0` (le plus sensible, comme TIER0) à `C3` ; deux profils de même criticité sont équivalents et un profil sans criticité n'est pas classé. Elle se fixe par `PUT /products/{produit}/profiles/{profil}/criticality` (`null` retire le classement).
+
 ## 6. Ordres et flux
 
 Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assignation est un troisième cas :
@@ -247,16 +281,16 @@ Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assigna
 | `groups` | groupes résolus à partir du rôle (système cible + nom) |
 | `executeAt`, `correlationId` | comme les autres ordres ; `assignment:<sujet>:<rôle>:<type>[:end]` |
 
-- **Résolution des groupes** : `identity-manager` connaît déjà les entitlements par `arc.sync.entitlement` ; il n'interroge pas la base de `product-manager` et **aucun nouveau topic n'est nécessaire**. Les rôles lui appartiennent : il les résout lui-même en groupes (un entitlement supprimé de l'annuaire est signalé sur chaque rôle qui le contient). Les ordres portent les groupes déjà résolus, ce qui laisse `arc-publisher` et les agents sans connaissance métier.
-- **Évolution d'un rôle** : quand les entitlements d'un rôle changent, `identity-manager` recalcule les assignations effectives des identités concernées et n'émet que la **différence**.
+- **Résolution des groupes** : `person-manager` connaît déjà les entitlements par `arc.sync.entitlement` ; il n'interroge pas la base de `product-manager` et **aucun nouveau topic n'est nécessaire**. Les rôles lui appartiennent : il les résout lui-même en groupes (un entitlement supprimé de l'annuaire est signalé sur chaque rôle qui le contient). Les ordres portent les groupes déjà résolus, ce qui laisse `arc-publisher` et les agents sans connaissance métier.
+- **Évolution d'un rôle** : quand les entitlements d'un rôle changent, `person-manager` recalcule les assignations effectives des identités concernées et n'émet que la **différence**.
 - **Périmètre des entitlements** : le niveau (TIER0 à TIER2) doit figurer dans l'événement d'entitlement ou être déduit de la branche d'annuaire ; à vérifier dans le contrat actuel de `arc.sync.entitlement`, car le périmètre du rôle en dépend.
-- **Dérive** : les appartenances ajoutées directement dans l'annuaire remontent par `arc.sync.assignment`, jamais supprimées automatiquement ; `identity-manager` les compare aux droits effectifs et les restitue dans la vue « Écarts » (document 14, « Modification directe de l'annuaire »).
+- **Dérive** : les appartenances ajoutées directement dans l'annuaire remontent par `arc.sync.assignment`, jamais supprimées automatiquement ; `person-manager` les compare aux droits effectifs et les restitue dans la vue « Écarts » (document 14, « Modification directe de l'annuaire »).
 
 ## 7. Avis
 
 1. **Garder deux modèles, pas un seul.** Offre (produit, entitlement) et demande (identité, activité, rôle) se séparent proprement. Mettre les rôles et activités dans `product-manager` ferait connaître les populations à celui qui ne doit parler que de produits. Contrepartie acceptée : un rôle peut mêler des entitlements de plusieurs produits, donc le propriétaire d'un produit ne définit pas « ses » rôles ; sa garantie reste le périmètre de ses entitlements et la validation à l'assignation.
 2. **Le type de compte appartient à la ligne d'activité**, pas à l'assignation : c'est ce qui rend vérifiable la règle de périmètre (TIER0 ⇒ `admin`) au moment de définir l'activité plutôt qu'à chaque attribution.
-3. **Pas de droits stockés dans `arc-auth`.** L'annuaire reste la source des droits d'accès d'ARC ; ARC se contente de les y provisionner par ses propres rôles (côté `identity-manager`).
+3. **Pas de droits stockés dans `arc-auth`.** L'annuaire reste la source des droits d'accès d'ARC ; ARC se contente de les y provisionner par ses propres rôles (côté `person-manager`).
 4. **Le comptage de références est indispensable**, sinon la suppression d'une activité révoque des droits encore légitimes. C'est le point le plus facile à rater.
 5. **Ne pas commencer par la validation multiniveau** du document 01 (`validationLevels`). La sensibilité du rôle la prépare, mais elle vient après les assignations simples.
 
@@ -271,7 +305,7 @@ Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assigna
 | 4 | Un type de compte manquant est-il créé automatiquement ? | Oui : une assignation validée provisionne le compte requis (§3.7), retiré avec la dernière assignation qui l'exige. |
 | 4 bis | ARC est-il plafonné (TIER1) ou délègue-t-il le TIER0 à un agent dédié ? | À décider par déploiement (§5) ; le modèle supporte les deux. |
 | 5 | Un rôle peut-il couvrir plusieurs annuaires (AD et OpenLDAP) ? | Oui, chaque entitlement porte son système cible. |
-| 6 | Qui valide l'ajout d'un entitlement à un rôle quand il appartient à un autre produit ? | Plus tard (validation multiniveau) : le propriétaire du produit concerné ; au début, droit réservé aux administrateurs d'`identity-manager`. |
+| 6 | Qui valide l'ajout d'un entitlement à un rôle quand il appartient à un autre produit ? | Plus tard (validation multiniveau) : le propriétaire du produit concerné ; au début, droit réservé aux administrateurs d'`person-manager`. |
 | 7 | Comment un collaborateur est-il relié à son identité ? | Par la corrélation de son compte de connexion (§5.4) ; un compte non corrélé n'a pas d'espace personnel. |
 | 8 | Le responsable d'équipe voit-il les sous-équipes ? | Oui, par héritage de la hiérarchie d'équipes (§5.3) ; à confirmer. |
 | 9 | Qui valide quand le demandeur est lui-même le responsable de son équipe ? | Le responsable du parent, à défaut un gestionnaire ; jamais lui-même. |
@@ -279,13 +313,13 @@ Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assigna
 
 ## 9. Étapes de mise en œuvre
 
-1. Rôles (ensembles d'entitlements) et activités dans `identity-manager`, à partir des entitlements déjà relevés ; `product-manager` ne change pas. **Fait** (`/roles`, `/activities`). Le périmètre du rôle est **déclaré** à la création, non déduit ; les entitlements sont des références libres `(système, nom)`, sans lecture des entitlements relevés (le contrat de `arc.sync.entitlement` ne porte pas de niveau) ; seuls les `ARC_ADMIN` écrivent.
-2. Assignations dans `identity-manager`, rattachées aux contrats de l'identité (calcul des droits effectifs sur la frise des dates des contrats), ordre `ASSIGNMENT`, ajout et retrait de membre dans les agents. **Fait** : assignations `ACTIVITY` et `DIRECT` (motif obligatoire), comptage de références par `(identité, rôle, type de compte)`, contrats successifs, contigus et en biseau, `GET /identities/{id}/rights`, périmètres autorisés par la configuration `arc.rights.scopes`.
+1. Rôles (ensembles d'entitlements) et activités dans `person-manager`, à partir des entitlements déjà relevés ; `product-manager` ne change pas. **Fait** (`/roles`, `/activities`). Le périmètre du rôle est **déclaré** à la création, non déduit ; les entitlements sont des références libres `(système, nom)`, sans lecture des entitlements relevés (le contrat de `arc.sync.entitlement` ne porte pas de niveau) ; seuls les `ARC_ADMIN` écrivent.
+2. Assignations dans `person-manager`, rattachées aux contrats de l'identité (calcul des droits effectifs sur la frise des dates des contrats), ordre `ASSIGNMENT`, ajout et retrait de membre dans les agents. **Fait** : assignations `ACTIVITY` et `DIRECT` (motif obligatoire), comptage de références par `(identité, rôle, type de compte)`, contrats successifs, contigus et en biseau, `GET /persons/{id}/rights`, périmètres autorisés par la configuration `arc.rights.scopes`.
 3. Console : fiche identité avec carte **Droits** (assignations, dates, retrait, droits effectifs en attente / actifs / échus, création depuis une activité ou un rôle direct) ; onglets **Rôles** et **Activités**, écriture réservée aux `ARC_ADMIN`. **Fait.**
 4. Produit « ARC » et ses trois rôles ; vérification de la connexion avec un compte provisionné.
 5. Assignations applicatives dans `product-manager`.
 6. Délégation fine par manager, puis validation multiniveau. **Responsable de produits (`ARC_OWNER`) : fait** (§5.1) ; périmètre d'identités à trancher (§5.2).
-7. Équipes (modèle et appartenances **implémentés** ; groupes `arc-manager-<équipe>` et claim `teams` restent à faire), puis **demandes de droits** (`/me/*`, `/requests/*`, statuts, pas d'auto-validation), puis rôles `ARC_MANAGER` et `ARC_USER` dans `arc-auth` et l'espace *Mon espace* / *Mes demandes* de la console. **Conception, non implémenté** (§5.3 et §5.4).
+7. Équipes (modèle et appartenances **implémentés** ; groupes `arc-manager-<équipe>` et claim `teams` restent à faire), puis **demandes de droits** (`/me/*`, `/requests/*`, statuts, pas d'auto-validation), puis rôles `ARC_MANAGER` et `ARC_USER` dans `arc-auth` et l'espace *Mon espace* / *Mes demandes* de la console. **Demandes de droits, validation multiniveau et écarts traitables : implémentés** (§5.5) ; cloisonnement par groupes `arc-manager-<équipe>` et claim `teams` : à faire (§5.3).
 
 ## 10. Limites connues de la première version
 

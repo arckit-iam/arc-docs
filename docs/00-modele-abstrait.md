@@ -66,6 +66,8 @@ flowchart TB
 
 > Entité pouvant être authentifiée et à laquelle des droits peuvent être affectés.
 
+> **Deux niveaux de lecture.** Ici, `Identity` (topic `arc.sync.identity`) est le **compte observé dans une source**. Le nom du topic est un contrat générique et ne change pas. Côté métier (documents 14 et 15), l'**identité** est ce qui possède des comptes et reçoit des droits : soit une **personne** (identifiée par son matricule, service `person-manager`), soit un **produit** (service `product-manager`). Le compte observé est rattaché à son identité par corrélation.
+
 | Champ | Type | Description |
 |---|---|---|
 | `id` | UUID | Identifiant stable généré par la plateforme |
@@ -224,7 +226,7 @@ flowchart LR
 
 ### Un seul chemin vers `arc.sync.*`
 
-`arc.sync.*` est le **contrat public** de la plateforme : tout ce qui est en aval (référentiel, `product-manager`, `identity-manager`, `arc-publisher`) ne lit que ces topics. Un seul chemin y mène : **l'agent** du système les publie directement. Un agent est personnalisable : le client peut écrire le sien ou adapter un agent livré, à condition de respecter l'interface Kafka, sans modifier la plateforme (voir [12-agent-openldap.md](12-agent-openldap.md), section 4.5, pour un exemple complet de contrat).
+`arc.sync.*` est le **contrat public** de la plateforme : tout ce qui est en aval (référentiel, `product-manager`, `person-manager`, `arc-publisher`) ne lit que ces topics. Un seul chemin y mène : **l'agent** du système les publie directement. Un agent est personnalisable : le client peut écrire le sien ou adapter un agent livré, à condition de respecter l'interface Kafka, sans modifier la plateforme (voir [12-agent-openldap.md](12-agent-openldap.md), section 4.5, pour un exemple complet de contrat).
 
 Lorsque le système source n'émet pas d'événement exploitable (Active Directory, équipements syslog), un collecteur peut déposer le format natif sur un **topic technique** `iam.raw.*`. Ce topic appartient à l'agent, qui le lit et le traduit. Il ne fait pas partie du contrat.
 

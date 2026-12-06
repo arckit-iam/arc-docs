@@ -9,13 +9,13 @@ Un profil correspond à un **rôle du jeton** émis par `arc-auth`. Un utilisate
 | Profil | Rôle du jeton | Périmètre | Écriture |
 |---|---|---|---|
 | Administrateur | `ARC_ADMIN` | Tout | Tout, y compris rôles et activités |
-| Gestionnaire | `ARC_PUBLISHER` | Tout | Produits, comptes, identités, contrats, assignations ; **pas** les rôles ni les activités |
+| Gestionnaire | `ARC_PUBLISHER` | Tout | Produits, comptes, personnes, contrats, assignations ; **pas** les rôles ni les activités |
 | Responsable de produits | `ARC_OWNER` | Ses produits (claim `products`) | Ses produits, leurs profils et leurs comptes applicatifs |
 | Lecture seule (audit) | `ARC_READER` | Tout | Aucune |
-| Responsable d'équipe *(à venir)* | `ARC_MANAGER` | Les identités de ses équipes (claim `teams`) | Assignations d'activités pour ses membres, validation des demandes |
-| Collaborateur *(à venir)* | `ARC_USER` | Ses propres informations | Demandes de droits uniquement |
+| Responsable d'équipe | `ARC_MANAGER` | Les personnes de ses équipes | Demandes de droits pour ses membres (rôles et activités), validation, traitement de leurs écarts |
+| Collaborateur | `ARC_USER` | Ses propres informations | Demandes de droits (rôles et activités), avec choix du contrat concerné |
 
-Les deux derniers profils sont **conçus mais pas implémentés** (document 15, §5.3 et §5.4) : leurs guides décrivent le fonctionnement prévu et la console les signale par « À venir ». Il en va de même du cloisonnement par équipe ; le modèle d'équipe, lui, est disponible (*Organisation → Équipes*, administrateurs en écriture).
+Les demandes de droits, leur validation et le traitement des écarts sont implémentés (document 15, §5.5) ; le jeton ne porte pas encore de rôle `ARC_MANAGER` ni de claim `teams` : `person-manager` reconnaît l'appelant et ses personnes par `GET /me`. Le modèle d'équipe est disponible (*Organisation → Équipes*, administrateurs en écriture).
 
 Le profil « Valideur de rôle » (niveaux L1 à L3) de la spécification fonctionnelle (document 01, §8.1) n'a pas de guide propre : la validation est portée par le responsable d'équipe, le gestionnaire et l'administrateur. Le périmètre d'identités est désormais le périmètre d'équipe (document 15, §5.2).
 
@@ -28,7 +28,7 @@ Il pilote la plateforme : il définit le catalogue de droits et dispose de toute
 ### Ce qu'il peut faire
 
 - Créer et modifier produits, profils, comptes applicatifs et comptes utilisateurs.
-- Créer et modifier les identités, leurs contrats et leurs assignations.
+- Créer et modifier les personnes, leurs contrats et leurs assignations.
 - Créer, modifier et supprimer les rôles et les activités (seul profil à le pouvoir).
 - Rejouer la corrélation des comptes non corrélés.
 - Consulter les annuaires cibles et choisir celui d'un profil.
@@ -44,8 +44,9 @@ Il pilote la plateforme : il définit le catalogue de droits et dispose de toute
 
 **Accueillir un collaborateur**
 
-1. Créer l'identité. Le matricule (`I` suivi de six chiffres) est généré, il ne se saisit pas.
-2. Ouvrir la fiche et ajouter un contrat (type, début, fin). Les droits suivent les contrats : à la fin du contrat, ses droits sont retirés.
+1. Créer la personne. Le matricule (`I` suivi de six chiffres) est généré, il ne se saisit pas.
+2. Ouvrir la fiche et ajouter un contrat : **référence** (obligatoire, fournie par la source RH ou achats), source facultative, type, début (obligatoire), fin. Les droits suivent les contrats : à la fin du contrat, ses droits sont retirés. Deux contrats du même type ne peuvent pas se chevaucher.
+   - **Prolonger ou raccourcir** : bouton « Modifier » du contrat (la référence et la source ne changent pas). Un nouveau contrat reçoit une nouvelle référence.
 3. Dans la fiche, déplier « Nouvelle assignation » : choisir le contrat puis une activité. Assigner un rôle directement reste une exception, le motif est alors obligatoire.
 4. Si le droit exige un type de compte que la personne n'a pas (par exemple `admin`), le compte est créé automatiquement avant l'ajout aux groupes (document 15, §3, point 7).
 
@@ -64,8 +65,8 @@ Il pilote la plateforme : il définit le catalogue de droits et dispose de toute
 **Organiser les équipes**
 
 1. Ouvrir *Organisation → Équipes* et créer une équipe (nom, description, équipe de rattachement facultative).
-2. Dans sa fiche, ajouter les responsables puis les membres, choisis parmi les identités. Une équipe qui a des sous-équipes ne peut pas être supprimée.
-3. La fiche d'une identité liste désormais ses équipes.
+2. Dans sa fiche, ajouter les responsables puis les membres, choisis parmi les personnes. Une équipe qui a des sous-équipes ne peut pas être supprimée.
+3. La fiche d'une personne liste désormais ses équipes.
 
 **Fixer les quotas**
 
@@ -76,7 +77,7 @@ Il pilote la plateforme : il définit le catalogue de droits et dispose de toute
 **Surveiller**
 
 1. Depuis l'accueil, suivre les volumes et le lien des comptes non corrélés.
-2. Après la création d'un produit ou d'une identité, rejouer la corrélation pour rattacher les comptes découverts.
+2. Après la création d'un produit ou d'une personne, rejouer la corrélation pour rattacher les comptes découverts.
 
 ### Bon à savoir
 
@@ -90,7 +91,7 @@ Il gère le quotidien. Les rôles et les activités lui sont visibles en lecture
 ### Ce qu'il peut faire
 
 - Créer, modifier et supprimer produits, profils et comptes applicatifs.
-- Gérer les identités, leurs comptes utilisateurs, leurs contrats et leurs assignations.
+- Gérer les personnes, leurs comptes utilisateurs, leurs contrats et leurs assignations.
 - Rejouer la corrélation des comptes.
 - Consulter les rôles, les activités et les types.
 
@@ -104,14 +105,14 @@ Il gère le quotidien. Les rôles et les activités lui sont visibles en lecture
 
 **Donner des droits à une personne**
 
-1. Ouvrir la fiche de l'identité.
+1. Ouvrir la fiche de la personne.
 2. Vérifier qu'un contrat actif existe, sinon l'ajouter : les droits sont portés par le contrat.
 3. Créer l'assignation à partir d'une activité existante. S'il manque une activité ou un rôle, le demander à un administrateur.
 
 **Traiter les comptes non corrélés**
 
-1. Filtrer la liste sur « Non corrélés » : ces comptes ont été découverts dans l'annuaire sans produit ni identité correspondants.
-2. Créer le produit ou l'identité manquant, puis lancer « Rejouer la corrélation ».
+1. Filtrer la liste sur « Non corrélés » : ces comptes ont été découverts dans l'annuaire sans produit ni personne correspondants.
+2. Créer le produit ou la personne manquante, puis lancer « Rejouer la corrélation ».
 
 ### Bon à savoir
 
@@ -120,7 +121,7 @@ Il gère le quotidien. Les rôles et les activités lui sont visibles en lecture
 
 ## 4. Responsable de produits (`ARC_OWNER`)
 
-Il répond d'un ou plusieurs produits et ne voit que ceux-là (document 15, §5.1). L'accès à `identity-manager` lui est refusé.
+Il répond d'un ou plusieurs produits et ne voit que ceux-là (document 15, §5.1). L'accès à `person-manager` lui est refusé.
 
 ### Ce qu'il peut faire
 
@@ -160,38 +161,39 @@ Il consulte tout sans rien modifier : c'est le profil d'audit et de conformité.
 
 ### Ce qu'il peut faire
 
-- Parcourir les produits, les comptes, les identités, les rôles, les activités et les types.
-- Lire la fiche d'une identité : contrats, comptes, assignations et droits effectifs.
+- Parcourir les produits, les comptes, les personnes, les rôles, les activités et les types.
+- Lire la fiche d'une personne : contrats, comptes, assignations et droits effectifs.
 - Filtrer les comptes, notamment les non corrélés.
 
 ### Parcours
 
 **Contrôler les droits d'une personne**
 
-1. Rechercher l'identité (matricule, nom ou e-mail) puis ouvrir sa fiche.
+1. Rechercher la personne (matricule, nom ou e-mail) puis ouvrir sa fiche.
 2. Lire les droits effectifs : en attente (début futur), actifs ou échus (date de fin dépassée), calculés sur tous les contrats.
 3. Lire le tableau des assignations : activité ou rôle direct. Une assignation directe est une exception et porte un motif.
 
 **Repérer les écarts**
 
-1. Filtrer les comptes utilisateurs sur « Non corrélés » : ils existent dans l'annuaire sans identité connue.
+1. Filtrer les comptes utilisateurs sur « Non corrélés » : ils existent dans l'annuaire sans personne connue.
 2. Faire de même pour les comptes applicatifs sans produit.
 3. Relire les rôles et leur périmètre : un rôle TIER0 ne doit se délivrer que sur un compte `admin`.
+4. Dans *Habilitations → Écarts*, traiter une appartenance non justifiée : la retirer du groupe, l'accepter en exception (motif obligatoire) ou la régulariser par une demande de droit qui la justifie (document 15, §5.5).
 
 ### Bon à savoir
 
 - Les badges ne reposent jamais sur la couleur seule : le libellé (actif, expiré, création le…) porte le sens.
 - Les comptes de démonstration ont des mots de passe publics (document 13, §6) : ils ne doivent pas servir hors démonstration.
 
-## 6. Responsable d'équipe (`ARC_MANAGER`) — à venir
+## 6. Responsable d'équipe (`ARC_MANAGER`)
 
-> Conçu, non implémenté (document 15, §5.3). Le guide décrit le fonctionnement prévu.
+> Implémenté pour les demandes et les écarts (document 15, §5.5) ; le jeton ne porte pas encore de claim `teams`.
 
 Il répond d'une équipe ou d'une organisation, voit les collaborateurs qui en font partie et valide leurs demandes de droits.
 
 ### Ce qu'il peut faire
 
-- Consulter les identités de ses équipes : contrats, comptes, assignations et droits effectifs.
+- Consulter les personnes de ses équipes : contrats, comptes, assignations et droits effectifs.
 - Assigner une activité à un membre de son équipe, avec des dates facultatives.
 - Valider ou refuser les demandes de ses collaborateurs, avec un motif.
 - Suivre ce que son équipe détient et ce qui arrive à échéance.
@@ -218,17 +220,17 @@ Il répond d'une équipe ou d'une organisation, voit les collaborateurs qui en f
 
 - Le périmètre vient du jeton : il suit l'appartenance aux groupes d'annuaire `arc-manager-<équipe>`.
 - Un responsable ne valide jamais sa propre demande.
-- Créer ou modifier une activité ou un rôle reste réservé aux administrateurs ; créer une identité ou un contrat, aux gestionnaires.
+- Créer ou modifier une activité ou un rôle reste réservé aux administrateurs ; créer une personne ou un contrat, aux gestionnaires.
 
-## 7. Collaborateur (`ARC_USER`) — à venir
+## 7. Collaborateur (`ARC_USER`)
 
-> Conçu, non implémenté (document 15, §5.4). Le guide décrit le fonctionnement prévu.
+> Implémenté (document 15, §5.5) : demandes de rôles et d'activités, avec choix du contrat.
 
 Il accède à ses propres informations, et seulement à elles, et peut demander des droits soumis à validation.
 
 ### Ce qu'il peut faire
 
-- Consulter son identité, ses contrats et ses comptes.
+- Consulter sa fiche, ses contrats et ses comptes.
 - Lire ses droits : en attente, actifs ou échus.
 - Demander une activité du catalogue, avec un motif et des dates facultatives.
 - Suivre ses demandes et annuler celles qui sont en attente.
@@ -262,19 +264,20 @@ Il accède à ses propres informations, et seulement à elles, et peut demander 
 
 | Terme | Définition |
 |---|---|
-| Identité | Une personne, identifiée par son matricule. |
-| Contrat | Rattache une identité à une période et à ses droits. Les droits suivent les contrats. |
-| Compte | Identifiant d'annuaire : utilisateur (`standard`, `admin`) ou applicatif (non utilisateur). |
-| Produit | Une application ou un service, avec ses profils et ses comptes applicatifs. |
+| Identité | Ce qui possède des comptes et reçoit des droits. Elle est soit une personne, soit un produit. |
+| Personne | Une identité humaine, identifiée par son matricule. Employé, prestataire ou stagiaire : c'est son contrat qui porte le statut juridique. |
+| Produit | Une identité applicative : une application ou un service, avec ses profils et ses comptes applicatifs. |
+| Contrat | Lien juridique d'une personne avec l'organisation, pour une période (employé, prestataire, stagiaire). Les droits suivent les contrats. |
+| Compte | Identifiant d'annuaire d'une identité : utilisateur (`standard`, `admin`) pour une personne, applicatif (non utilisateur) pour un produit. |
 | Profil (entitlement) | Un groupe d'un annuaire cible, avec un périmètre. |
 | Rôle | Un ensemble d'entitlements, éventuellement de plusieurs produits. |
 | Activité | Une fonction métier : des rôles, chacun sur un type de compte. |
-| Assignation | Une identité reçoit une activité ou un rôle, avec des dates facultatives. |
+| Assignation | Une identité reçoit une activité ou un rôle, avec des dates facultatives. Pour une personne, elle est rattachée à un contrat. |
 | Périmètre | TIER0 (infrastructure d'identité), TIER1 (serveurs et applications), TIER2 (postes et utilisateurs). |
 | Ordre | Instruction de provisioning émise à la création, à la fin ou à la suppression ; annulable tant qu'elle est en attente. |
-| Équipe | Regroupement de collaborateurs avec des responsables, pouvant dépendre d'une autre équipe. Gérée par les administrateurs ; le cloisonnement des responsables par équipe n'est pas encore disponible. |
+| Équipe | Regroupement de personnes avec des responsables, pouvant dépendre d'une autre équipe. Gérée par les administrateurs ; le cloisonnement des responsables par équipe n'est pas encore disponible. |
 | Annuaire cible | Le système (Active Directory, OpenLDAP, SCIM...) qui reçoit les ordres de provisioning. Un profil ou un type de compte en désigne un, sinon l'annuaire par défaut est utilisé. |
-| Demande de droits | Requête d'un collaborateur pour obtenir une activité, validée avant de devenir une assignation. À venir. |
+| Demande de droits | Requête pour obtenir un rôle ou une activité, portée par un contrat, validée par un ou plusieurs niveaux avant de devenir une assignation. Un collaborateur la fait pour lui-même, un responsable pour ses membres. |
 
 ## 9. Maintenance
 

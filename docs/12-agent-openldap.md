@@ -28,7 +28,7 @@ Hors périmètre : réplication d'annuaire à annuaire, gestion des mots de pass
                                               ┌───────┴────────┐   ┌──────────────────┐
                                               │ arc-agent-     │   │ consommateurs    │
                                               │ openldap       │   │ (product-manager,│
-                                              │ (module exec.) │   │ identity-manager)│
+                                              │ (module exec.) │   │ person-manager)│
                                               └───────▲────────┘   └────────┬────────┘
                                                       │ arc.provisioning.*  │
                                               ┌───────┴────────┐            │
