@@ -248,7 +248,7 @@ Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assigna
 - **Résolution des groupes** : `identity-manager` connaît déjà les entitlements par `arc.sync.entitlement` ; il n'interroge pas la base de `product-manager` et **aucun nouveau topic n'est nécessaire**. Les rôles lui appartiennent : il les résout lui-même en groupes (un entitlement supprimé de l'annuaire est signalé sur chaque rôle qui le contient). Les ordres portent les groupes déjà résolus, ce qui laisse `arc-publisher` et les agents sans connaissance métier.
 - **Évolution d'un rôle** : quand les entitlements d'un rôle changent, `identity-manager` recalcule les assignations effectives des identités concernées et n'émet que la **différence**.
 - **Périmètre des entitlements** : le niveau (TIER0 à TIER2) doit figurer dans l'événement d'entitlement ou être déduit de la branche d'annuaire ; à vérifier dans le contrat actuel de `arc.sync.entitlement`, car le périmètre du rôle en dépend.
-- **Dérive** : les appartenances ajoutées directement dans l'annuaire remontent par `arc.sync.identity` et sont marquées `DISCOVERED`, jamais supprimées automatiquement.
+- **Dérive** : les appartenances ajoutées directement dans l'annuaire remontent par `arc.sync.assignment`, jamais supprimées automatiquement ; `identity-manager` les compare aux droits effectifs et les restitue dans la vue « Écarts » (document 14, « Modification directe de l'annuaire »).
 
 ## 7. Avis
 
@@ -290,7 +290,7 @@ Les ordres actuels portent des entités (`IDENTITY`, `ENTITLEMENT`). Une assigna
 - L'évolution d'un rôle (ajout ou retrait d'entitlements) n'est pas propagée aux droits déjà produits.
 - Un ordre `REMOVE` utilise les entitlements courants du rôle, pas ceux du moment de l'ajout.
 - L'ordre entre création de compte et ajout au groupe repose sur l'ordre de soumission (même clé de partition), sans accusé de réception.
-- Les appartenances `DISCOVERED` (relevées dans l'annuaire) ne sont pas encore rapprochées des assignations.
+- Les appartenances relevées dans l'annuaire sont rapprochées des droits effectifs pour la vue « Écarts », mais ne créent pas d'assignation `DISCOVERED` ; le rapprochement des groupes se fait par nom (document 14).
 - Le périmètre d'identités du `ARC_OWNER` reste ouvert (§5.2).
 - Quotas (§4.1) : pas de verrou entre vérification et création, non appliqués aux comptes découverts, valeurs par défaut non rétroactives.
 - La politique de périmètre ne vérifie que la correspondance niveau / type de compte : un rôle `TIER0` reste assignable par un `ARC_PUBLISHER` ou un `ARC_ADMIN`.

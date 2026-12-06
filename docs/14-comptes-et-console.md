@@ -70,11 +70,26 @@ Les agents relevant tout changement de leur système, une modification faite dir
 | Changement dans l'annuaire | Effet dans ARC | Où le voir dans la console |
 |---|---|---|
 | Compte créé | Enregistré avec la source `DISCOVERED` ; corrélé s'il correspond à une identité ou à un produit, sinon **non corrélé** | Accueil (lien « compte(s) non corrélé(s) ») ; **Comptes utilisateurs** et **Comptes applicatifs** (colonne « Origine », badge « non corrélé », filtre « Non corrélés », bouton de corrélation) ; guide « Traiter les comptes non corrélés » |
-| Groupe (profil) créé, supprimé ou modifié | Publié sur `arc.sync.entitlement` ; aucune vue ne le restitue pour l'instant | Non visible |
-| Appartenance ajoutée ou retirée | Publiée sur `arc.sync.assignment` ; non rapprochée des assignations d'`identity-manager` | Non visible |
+| Groupe (profil) créé hors ARC | Publié sur `arc.sync.entitlement` ; si aucun rôle ne le référence, écart `UNMANAGED_ENTITLEMENT` | **Habilitations > Écarts** |
+| Groupe supprimé hors ARC | Écart `DELETED_ENTITLEMENT` pour chaque groupe encore référencé par un rôle | **Habilitations > Écarts** (colonne « Rôles ») |
+| Appartenance ajoutée hors ARC | Publiée sur `arc.sync.assignment` ; si aucun droit effectif ne la justifie, écart `UNJUSTIFIED_MEMBERSHIP` | **Habilitations > Écarts** |
+| Appartenance retirée hors ARC | Si un droit effectif la justifiait, écart `REMOVED_MEMBERSHIP` | **Habilitations > Écarts** |
 | Compte supprimé ou désactivé | Publié sur `arc.sync.identity` | Non visible |
 
-La détection des écarts entre l'annuaire et ce qu'ARC justifie (document 01, § 13) n'est pas encore livrée.
+#### Vue « Écarts »
+
+`identity-manager` consomme `arc.sync.entitlement` et `arc.sync.assignment` (si `ARC_DISCOVERY_ENABLED=true`) et conserve l'état observé de l'annuaire (tables de la migration `V10`). `GET /drifts` (lecture : `ARC_READER`, `ARC_PUBLISHER`, `ARC_ADMIN`) compare cet état aux rôles et aux droits effectifs et renvoie les écarts, du plus récent au plus ancien ; la console les affiche dans **Habilitations > Écarts**.
+
+Règles :
+
+- seuls les événements d'origine inconnue ou `external` comptent ; les écritures d'ARC (`arc-agent`) et les rattrapages (`catch-up`, `reconcile`) ne sont pas des écarts ;
+- le calcul est fait à chaque requête, sans stockage des écarts.
+
+Limites :
+
+- un groupe est rapproché d'un entitlement de rôle par son **nom** (sans tenir compte de la casse), pas par système ;
+- l'agent AD ne renseigne pas `origin` : toute modification relevée dans AD apparaît avec une origine inconnue ;
+- un membre AD est un DN alors qu'un compte est identifié par `sAMAccountName` : le rapprochement se fait sur le nom, le nom affiché ou la première valeur du DN, et reste imparfait.
 
 ### Annuaires cibles multiples
 
