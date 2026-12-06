@@ -63,6 +63,19 @@ Chaque agent (`arc-agent-ad`, `arc-agent-openldap`...) traduit lui-même les cha
 - **Découverte** (`ARC_DISCOVERY_ENABLED=true`) : chaque événement de `arc.sync.identity` est comparé aux motifs des types. L'identifiant utilisé est le champ `name` (identifiant technique : `uid` LDAP, `sAMAccountName`), à défaut `displayName` lorsque `name` est un DN. Un compte reconnu est enregistré avec la source `DISCOVERED` ; s'il correspond à un produit ou à une identité existants, il y est corrélé, sinon il reste **non corrélé**. `POST /accounts/correlate` rejoue la corrélation (par exemple après la création du produit).
 - **Création** : `POST /accounts` crée le compte et un ordre de provisioning à destination d'`arc-publisher` (source `API`).
 
+### Modification directe de l'annuaire
+
+Les agents relevant tout changement de leur système, une modification faite directement dans l'annuaire est publiée comme les autres. ARC ne l'annule pas et ne la bloque pas.
+
+| Changement dans l'annuaire | Effet dans ARC | Où le voir dans la console |
+|---|---|---|
+| Compte créé | Enregistré avec la source `DISCOVERED` ; corrélé s'il correspond à une identité ou à un produit, sinon **non corrélé** | Accueil (lien « compte(s) non corrélé(s) ») ; **Comptes utilisateurs** et **Comptes applicatifs** (colonne « Origine », badge « non corrélé », filtre « Non corrélés », bouton de corrélation) ; guide « Traiter les comptes non corrélés » |
+| Groupe (profil) créé, supprimé ou modifié | Publié sur `arc.sync.entitlement` ; aucune vue ne le restitue pour l'instant | Non visible |
+| Appartenance ajoutée ou retirée | Publiée sur `arc.sync.assignment` ; non rapprochée des assignations d'`identity-manager` | Non visible |
+| Compte supprimé ou désactivé | Publié sur `arc.sync.identity` | Non visible |
+
+La détection des écarts entre l'annuaire et ce qu'ARC justifie (document 01, § 13) n'est pas encore livrée.
+
 ### Annuaires cibles multiples
 
 Un déploiement peut alimenter **plusieurs annuaires** (Active Directory, OpenLDAP, SCIM...). Le `targetSystem` d'un ordre n'est plus global : il vient de l'annuaire choisi.
