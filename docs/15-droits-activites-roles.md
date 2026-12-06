@@ -93,6 +93,8 @@ Une activité décrit le travail d'une personne ; une application n'en a pas. Le
 
 Règle de périmètre commune : un compte applicatif ne reçoit un entitlement TIER0 que si son produit est lui-même déclaré TIER0.
 
+**Profil adopté.** Un produit peut aussi porter un groupe qui existait déjà dans l'annuaire : le traitement d'un groupe orphelin (document 14, « Traiter un groupe orphelin ») le rattache à un produit par `POST /products/{produit}/profiles/adopt`. Le profil est marqué `adopted` (migration `V9` de `product-manager`) : aucun ordre de création n'est émis, il consomme le quota de groupes du produit, il n'a pas de dates, et sa suppression le détache sans supprimer le groupe. Un administrateur peut ensuite créer un rôle qui délivre ce groupe ; le rôle reste dans `identity-manager`.
+
 ### 4.1 Comptes non humains : cycle de vie du produit et quotas (fait)
 
 Un compte non humain suit le cycle de vie de son produit : il naît avec lui, et la suppression du produit déprovisionne ses comptes applicatifs et ses profils (les comptes simplement découverts sont détachés, pas supprimés). Dans son périmètre (claim `products`), le responsable du produit peut créer des comptes, dans la limite de **quotas portés par le produit** et gérés en base (`quota`, `quota_default`, `quota_request`, `quota_notification`, migration V7).

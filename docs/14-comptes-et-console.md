@@ -70,7 +70,7 @@ Les agents relevant tout changement de leur système, une modification faite dir
 | Changement dans l'annuaire | Effet dans ARC | Où le voir dans la console |
 |---|---|---|
 | Compte créé | Enregistré avec la source `DISCOVERED` ; corrélé s'il correspond à une identité ou à un produit, sinon **non corrélé** | Accueil (lien « compte(s) non corrélé(s) ») ; **Comptes utilisateurs** et **Comptes applicatifs** (colonne « Origine », badge « non corrélé », filtre « Non corrélés », bouton de corrélation) ; guide « Traiter les comptes non corrélés » |
-| Groupe (profil) créé hors ARC | Publié sur `arc.sync.entitlement` ; si aucun rôle ne le référence, écart `UNMANAGED_ENTITLEMENT` | **Habilitations > Écarts** |
+| Groupe (profil) créé hors ARC | Publié sur `arc.sync.entitlement` ; si aucun rôle ne le référence et qu'il n'est pas traité, écart `UNMANAGED_ENTITLEMENT` | **Habilitations > Écarts** (bouton « Traiter ») |
 | Groupe supprimé hors ARC | Écart `DELETED_ENTITLEMENT` pour chaque groupe encore référencé par un rôle | **Habilitations > Écarts** (colonne « Rôles ») |
 | Appartenance ajoutée hors ARC | Publiée sur `arc.sync.assignment` ; si aucun droit effectif ne la justifie, écart `UNJUSTIFIED_MEMBERSHIP` | **Habilitations > Écarts** |
 | Appartenance retirée hors ARC | Si un droit effectif la justifiait, écart `REMOVED_MEMBERSHIP` | **Habilitations > Écarts** |
@@ -83,11 +83,24 @@ Les agents relevant tout changement de leur système, une modification faite dir
 Règles :
 
 - seuls les événements d'origine inconnue ou `external` comptent ; les écritures d'ARC (`arc-agent`) et les rattrapages (`catch-up`, `reconcile`) ne sont pas des écarts ;
-- le calcul est fait à chaque requête, sans stockage des écarts.
+- le calcul est fait à chaque requête, sans stockage des écarts (seul le traitement d'un groupe orphelin, décrit ci-dessous, est mémorisé).
+
+#### Traiter un groupe orphelin
+
+Un groupe créé hors ARC et référencé par aucun rôle (écart `UNMANAGED_ENTITLEMENT`) se **traite** depuis la ligne de l'écart (bouton « Traiter », `ARC_ADMIN` ou `ARC_PUBLISHER`). Deux choix :
+
+- **Rattacher à un produit** : le groupe devient un **profil adopté** du produit choisi (périmètre au choix, annuaire = système du groupe). `product-manager` l'enregistre par `POST /products/{produit}/profiles/adopt` (`ARC_ADMIN` ou `ARC_PUBLISHER`), **sans ordre de création** : le groupe existe déjà. Un profil adopté consomme le quota de groupes du produit, n'a pas de dates, et sa suppression le détache du produit sans supprimer le groupe de l'annuaire ;
+- **Entité transverse** : le groupe est déclaré propre à l'entreprise, sans produit.
+
+Dans les deux cas `identity-manager` retient la décision (`PUT /entitlements/treatment`, migration `V11`) et le groupe n'est plus un écart. `DELETE /entitlements/treatment?system=&name=` l'annule : le groupe redevient un écart, le profil déjà créé sur le produit reste en place. `GET /entitlements` liste les groupes observés (hors supprimés) avec leur traitement.
+
+L'administrateur peut, dans la même fenêtre ou plus tard depuis la liste « Groupes traités », **créer un rôle** qui délivre ce groupe : la modale de rôle s'ouvre préremplie (nom déduit du groupe, périmètre du profil, habilitation du groupe). Les groupes observés sont aussi proposés dans le sélecteur d'habilitations d'un rôle.
 
 Limites :
 
 - un groupe est rapproché d'un entitlement de rôle par son **nom** (sans tenir compte de la casse), pas par système ;
+- le rattachement à un produit se fait en deux appels (`product-manager` puis `identity-manager`) orchestrés par la console, sans transaction commune : ils sont idempotents, il suffit de relancer le traitement en cas d'échec entre les deux ;
+- seuls les groupes observés depuis l'activation de la découverte sont connus ;
 - l'agent AD ne renseigne pas `origin` : toute modification relevée dans AD apparaît avec une origine inconnue ;
 - un membre AD est un DN alors qu'un compte est identifié par `sAMAccountName` : le rapprochement se fait sur le nom, le nom affiché ou la première valeur du DN, et reste imparfait.
 
